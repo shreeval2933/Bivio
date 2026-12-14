@@ -29,6 +29,8 @@ import {
 import { useDispatch } from 'react-redux';
 import { showNotification } from '@/store/slices/notificationSlice';
 import { FullPageLoader } from '@/components/common/FullPageLoader';
+import ResumeAutofillDialog from '@/components/profile/ResumeAutofillDialog';
+import ResumeParseStatus from '@/components/profile/ResumeParseStatus';
 import {
   useGetCandidateProfileQuery,
   useUpdateCandidateProfileMutation,
@@ -95,6 +97,7 @@ interface ResumeVersion {
   name: string;
   uploadedAt: string;
   isPrimary: boolean;
+  parseStatus?: string | null;
 }
 
 interface LanguageItem {
@@ -151,6 +154,8 @@ export default function EditProfilePage() {
   const [educationList, setEducationList] = useState<EducationItem[]>([]);
   const [certifications, setCertifications] = useState<CertificationItem[]>([]);
   const [resumes, setResumes] = useState<ResumeVersion[]>([]);
+  const [autofillResumeId, setAutofillResumeId] = useState<string | null>(null);
+  const [justUploadedResumeId, setJustUploadedResumeId] = useState<string | null>(null);
   const [links, setLinks] = useState({
     linkedin: '',
     github: '',
@@ -248,7 +253,8 @@ export default function EditProfilePage() {
           id: r.id,
           name: r.fileName,
           uploadedAt: r.uploadedAt ? r.uploadedAt.substring(0, 10) : '',
-          isPrimary: r.isPrimary
+          isPrimary: r.isPrimary,
+          parseStatus: r.parseStatus ?? null,
         })));
       }
 
@@ -415,18 +421,24 @@ export default function EditProfilePage() {
       return;
     }
 
+    if (file.size > 5 * 1024 * 1024) {
+      dispatch(showNotification({ message: 'Résumé must be a PDF under 5 MB.', severity: 'warning' }));
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = async () => {
       const base64Data = (reader.result as string).split(',')[1];
       try {
         const { fileUrl } = await uploadResumeFile({ fileName: file.name, base64Data }).unwrap();
-        await uploadResume({
+        const created = await uploadResume({
           fileUrl,
           fileName: file.name,
           mimeType: file.type || 'application/pdf',
           sizeBytes: file.size,
         }).unwrap();
-        dispatch(showNotification({ message: 'Resume uploaded and registered successfully!', severity: 'success' }));
+        setJustUploadedResumeId(created.id);
+        dispatch(showNotification({ message: 'Résumé uploaded. Reading it now so you can autofill your profile…', severity: 'success' }));
       } catch (err: any) {
         dispatch(showNotification({
           message: err.data?.message || 'Failed to upload resume.',
@@ -1492,7 +1504,13 @@ export default function EditProfilePage() {
                         </Typography>
                       </Box>
 
-                      <Stack direction="row" spacing={1}>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <ResumeParseStatus
+                          resumeId={r.id}
+                          initialStatus={r.parseStatus}
+                          autoOpen={r.id === justUploadedResumeId}
+                          onReview={setAutofillResumeId}
+                        />
                         <Button
                           size="small"
                           variant={r.isPrimary ? 'contained' : 'outlined'}
@@ -1635,6 +1653,23 @@ export default function EditProfilePage() {
           </Stack>
         </Grid>
       </Grid>
+
+      <ResumeAutofillDialog
+        resumeId={autofillResumeId}
+        open={!!autofillResumeId}
+        onClose={() => { setAutofillResumeId(null); setJustUploadedResumeId(null); }}
+        onApplied={(r) => {
+          const parts = [
+            r.added.skills && `${r.added.skills} skills`, r.added.work && `${r.added.work} jobs`,
+            r.added.education && `${r.added.education} education`, r.added.certifications && `${r.added.certifications} certifications`,
+            r.added.languages && `${r.added.languages} languages`, r.added.profileFields.length && `${r.added.profileFields.length} profile fields`,
+          ].filter(Boolean);
+          dispatch(showNotification({
+            message: parts.length ? `Added to your profile: ${parts.join(', ')}.` : 'Nothing new to add — those items were already in your profile.',
+            severity: 'success',
+          }));
+        }}
+      />
     </Container>
   );
 }

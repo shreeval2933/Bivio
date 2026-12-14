@@ -37,6 +37,7 @@ export interface DomainEvents {
   // queues a rescore for the Python worker (bivio-ai).
   JobMatchingInputsChanged: { jobId: string };
   CandidateProfileChanged: { userId: string };
+  ResumeUploaded: { resumeId: string };
 }
 
 class TypedEventEmitter extends EventEmitter {

@@ -39,7 +39,7 @@ export const saveSkillsSchema = z.object({
 export type SaveSkillsInput = z.infer<typeof saveSkillsSchema>;
 
 // ── Work experience ───────────────────────────────────────────────────────
-const workExperienceEntry = z.object({
+export const workExperienceEntry = z.object({
   company: z.string().min(1).max(200),
   title: z.string().min(1).max(200),
   employmentType: z.enum(['FULL_TIME', 'CONTRACT', 'INTERNSHIP', 'FREELANCE']),
@@ -54,7 +54,7 @@ export const saveWorkExperienceSchema = z.object({ entries: z.array(workExperien
 export type SaveWorkExperienceInput = z.infer<typeof saveWorkExperienceSchema>;
 
 // ── Education ─────────────────────────────────────────────────────────────
-const educationEntry = z.object({
+export const educationEntry = z.object({
   institution: z.string().min(1).max(200),
   degree: z.string().min(1).max(200),
   fieldOfStudy: z.string().min(1).max(200),
@@ -68,7 +68,7 @@ export const saveEducationSchema = z.object({ entries: z.array(educationEntry) }
 export type SaveEducationInput = z.infer<typeof saveEducationSchema>;
 
 // ── Certifications ────────────────────────────────────────────────────────
-const certificationEntry = z.object({
+export const certificationEntry = z.object({
   name: z.string().min(1).max(200),
   issuingOrg: z.string().min(1).max(200),
   issueDate: z.string().datetime(),
@@ -79,12 +79,31 @@ export const saveCertificationsSchema = z.object({ entries: z.array(certificatio
 export type SaveCertificationsInput = z.infer<typeof saveCertificationsSchema>;
 
 // ── Languages ──────────────────────────────────────────────────────────────
-const languageEntry = z.object({
+export const languageEntry = z.object({
   language: z.string().min(1).max(100),
   fluency: z.enum(['BASIC', 'CONVERSATIONAL', 'FLUENT', 'NATIVE']),
 });
 export const saveLanguagesSchema = z.object({ entries: z.array(languageEntry) });
 export type SaveLanguagesInput = z.infer<typeof saveLanguagesSchema>;
+
+// ── Résumé autofill ───────────────────────────────────────────────────────
+// The candidate confirms (and may edit) items from the parsed draft; the same
+// per-section rules as the manual forms apply, so autofill can never store
+// anything the profile editor would reject.
+export const applyResumeSchema = z.object({
+  skillIds: z.array(z.string().uuid()).max(100).default([]),
+  work: z.array(workExperienceEntry).max(30).default([]),
+  education: z.array(educationEntry).max(20).default([]),
+  certifications: z.array(certificationEntry).max(30).default([]),
+  languages: z.array(languageEntry).max(20).default([]),
+  profile: z.object({
+    headline: z.string().min(1).max(160).optional(),
+    summary: z.string().min(1).max(2000).optional(),
+    experienceYears: z.number().min(0).max(60).optional(),
+    highestEducation: z.string().min(1).max(100).optional(),
+  }).default({}),
+});
+export type ApplyResumeInput = z.infer<typeof applyResumeSchema>;
 
 // ── Freelance portfolio ────────────────────────────────────────────────────
 export const savePortfolioSchema = z.object({

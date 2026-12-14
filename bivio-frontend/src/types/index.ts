@@ -127,6 +127,8 @@ export interface CandidateSkill {
   skill: Skill;
 }
 
+export type ResumeParseStatus = 'PENDING' | 'PARSING' | 'DONE' | 'NO_TEXT' | 'FAILED' | 'NOT_PARSED';
+
 export interface Resume {
   id: string;
   version: number;
@@ -134,6 +136,55 @@ export interface Resume {
   fileUrl: string;
   isPrimary: boolean;
   uploadedAt: string;
+  parseStatus?: ResumeParseStatus | null;
+  parseError?: string | null;
+  parsedAt?: string | null;
+}
+
+// ── Résumé autofill draft (bivio-ai, rule-based parser) ──
+export interface ParsedSkill { skillId: string; name: string; sections: string[]; confidence: number; alreadyInProfile: boolean }
+export interface ParsedWork {
+  title: string | null; company: string | null;
+  employmentType: 'FULL_TIME' | 'CONTRACT' | 'INTERNSHIP' | 'FREELANCE';
+  startDate: string; endDate: string | null; isCurrent: boolean; datePrecision: 'month' | 'year';
+  description: string | null; confidence: number; missing: string[]; alreadyInProfile: boolean;
+}
+export interface ParsedEducation {
+  institution: string | null; degree: string | null; degreeLevel: string | null; fieldOfStudy: string | null;
+  startYear: number | null; endYear: number | null; grade: string | null; estimated: string[];
+  confidence: number; missing: string[]; alreadyInProfile: boolean;
+}
+export interface ParsedCertification {
+  name: string; issuingOrg: string | null; issueDate: string | null; confidence: number; missing: string[]; alreadyInProfile: boolean;
+}
+export interface ParsedLanguage {
+  language: string; fluency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' | null; missing: string[]; alreadyInProfile: boolean;
+}
+export interface ResumeDraft {
+  parserVersion: string;
+  stats: { pages: number; twoColumnPages: number; sections: string[]; ms?: number };
+  warnings: string[];
+  headline: string | null; summary: string | null; totalExperienceYears: number | null; highestEducation: string | null;
+  links: { linkedin: string | null; github: string | null; portfolio: string | null };
+  skills: ParsedSkill[]; unmatchedSkills: string[];
+  work: ParsedWork[]; education: ParsedEducation[]; certifications: ParsedCertification[]; languages: ParsedLanguage[];
+}
+export interface ResumeParseResult {
+  resumeId: string; fileName: string; status: ResumeParseStatus; error: string | null;
+  parsedAt: string | null; parserVersion: string | null; draft: ResumeDraft | null;
+  current?: { headline: string | null; summary: string | null; experienceYears: number | null; highestEducation: string | null };
+}
+export interface ResumeApplyBody {
+  skillIds: string[];
+  work: Array<{ company: string; title: string; employmentType: ParsedWork['employmentType']; startDate: string; endDate?: string; isCurrent: boolean; description?: string }>;
+  education: Array<{ institution: string; degree: string; fieldOfStudy: string; startYear: number; endYear: number; grade?: string }>;
+  certifications: Array<{ name: string; issuingOrg: string; issueDate: string }>;
+  languages: Array<{ language: string; fluency: 'BASIC' | 'CONVERSATIONAL' | 'FLUENT' | 'NATIVE' }>;
+  profile: { headline?: string; summary?: string; experienceYears?: number; highestEducation?: string };
+}
+export interface ResumeApplyResult {
+  added: { skills: number; work: number; education: number; certifications: number; languages: number; profileFields: string[] };
+  skipped: { skills: number; work: number; education: number; certifications: number; languages: number };
 }
 
 export interface WorkExperience {

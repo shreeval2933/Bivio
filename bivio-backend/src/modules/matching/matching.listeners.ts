@@ -31,4 +31,8 @@ export function registerMatchingListeners() {
     const candidate = await prisma.candidateProfile.findUnique({ where: { userId }, select: { id: true } });
     if (candidate) await enqueueAiJob('SCORE_CANDIDATE', candidate.id);
   });
+
+  // New résumé: extract its text and an autofill draft (rule-based, no LLM).
+  // The parser then queues SCORE_CANDIDATE itself, since the text feeds matching.
+  on('ResumeUploaded', ({ resumeId }) => enqueueAiJob('PARSE_RESUME', resumeId, 0));
 }

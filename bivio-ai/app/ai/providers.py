@@ -3,6 +3,7 @@ provider can be swapped or added without touching any feature code."""
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -167,7 +168,9 @@ class OpenAICompatibleProvider:
             body["response_format"] = self._response_format(schema)
             resp = self._post(body)
 
-        if resp.status_code in (401, 403):
+        # Gemini answers a bad key with 400 INVALID_ARGUMENT, not 401
+        bad_key = resp.status_code == 400 and re.search(r"api[_ ]?key|auth", resp.text, re.I)
+        if resp.status_code in (401, 403) or bad_key:
             raise ProviderError("auth", _short(resp.text))
         if resp.status_code == 429:
             raise ProviderError("rate_limited", _short(resp.text))

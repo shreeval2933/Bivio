@@ -12,7 +12,7 @@ import { prisma } from '../../shared/prisma';
  * its run_after later, so ten quick profile edits become one rescore that
  * runs a few seconds after the last edit.
  */
-export type AiJobKind = 'SCORE_JOB' | 'SCORE_CANDIDATE';
+export type AiJobKind = 'SCORE_JOB' | 'SCORE_CANDIDATE' | 'PARSE_RESUME';
 
 const DEBOUNCE_SECONDS = 5;
 

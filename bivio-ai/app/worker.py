@@ -14,6 +14,7 @@ import psycopg
 from app.config import get_settings
 from app.db import connection
 from app.matching import pipeline
+from app.resume import pipeline as resume_pipeline
 
 log = logging.getLogger(__name__)
 
@@ -23,18 +24,23 @@ BACKOFF_BASE_SECONDS = 30
 HANDLERS = {
     "SCORE_JOB": pipeline.score_job,
     "SCORE_CANDIDATE": pipeline.score_candidate,
+    "PARSE_RESUME": resume_pipeline.parse_resume,
 }
 
 _NOW = "(now() AT TIME ZONE 'UTC')"
 
 
 def claim(conn: psycopg.Connection) -> dict | None:
+    # Only kinds this build can run: during a deploy an older worker must leave
+    # new kinds for a newer one instead of claiming and failing them.
     with conn.transaction():
         return conn.execute(
             f"""UPDATE ai_jobs SET status = 'RUNNING', locked_at = {_NOW}, attempts = attempts + 1, updated_at = {_NOW}
                 WHERE id = (SELECT id FROM ai_jobs WHERE status = 'PENDING' AND run_after <= {_NOW}
+                              AND kind = ANY(%s)
                             ORDER BY run_after FOR UPDATE SKIP LOCKED LIMIT 1)
                 RETURNING id, kind, entity_id, attempts""",
+            (list(HANDLERS),),
         ).fetchone()
 
 
@@ -48,6 +54,10 @@ def fail(conn: psycopg.Connection, job: dict, error: str, max_attempts: int) -> 
     if job["attempts"] >= max_attempts:
         conn.execute(f"UPDATE ai_jobs SET status = 'FAILED', last_error = %s, updated_at = {_NOW} WHERE id = %s",
                      (error, job["id"]))
+        if job["kind"] == "PARSE_RESUME":
+            # otherwise the résumé stays PENDING and the UI waits for ever; FAILED offers Retry
+            conn.execute("""UPDATE resumes SET parse_status = 'FAILED', parse_error = 'internal'
+                            WHERE id = %s AND parse_status IN ('PENDING', 'PARSING')""", (job["entity_id"],))
         return
     delay = BACKOFF_BASE_SECONDS * 2 ** (job["attempts"] - 1)
     try:

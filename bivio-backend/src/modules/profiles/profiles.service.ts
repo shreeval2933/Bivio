@@ -4,12 +4,16 @@ import { paymentGateway } from '../../shared/paymentGateway';
 import { assertTransition, KYC_TRANSITIONS } from '../../shared/stateMachines';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import { testHooksEnabled } from '../../shared/testHooks';
+import { events } from '../../shared/events';
 import type {
   UpdateCandidateProfileInput, UploadResumeInput, SaveSkillsInput, SaveWorkExperienceInput,
   SaveEducationInput, SaveCertificationsInput, SaveLanguagesInput, SavePortfolioInput,
   PortfolioProjectInput, PortfolioServiceInput, UpdateRecruiterProfileInput, UpdateCompanyInput,
   VerifyPaymentMethodInput, SubmitKycInput,
 } from './profiles.schema';
+
+/** Public base URL of files saved by POST /candidates/me/resumes/upload-file. */
+export const UPLOADS_PUBLIC_URL = `${process.env.API_PUBLIC_URL || 'http://localhost:4000'}/uploads`;
 
 async function getCandidateOrThrow(userId: string) {
   const candidate = await profilesRepository.findCandidateByUserId(userId);
@@ -56,7 +60,15 @@ export const profilesService = {
   // ── Resumes ─────────────────────────────────────────────────────────────
   async uploadResume(userId: string, input: UploadResumeInput) {
     const candidate = await getCandidateOrThrow(userId);
-    return profilesRepository.createResume(candidate.id, input);
+    // Only files stored by our own upload endpoint can be registered: the
+    // parser reads the file this URL names, so a foreign URL is never accepted.
+    const name = input.fileUrl.split('/').pop() ?? '';
+    if (!input.fileUrl.startsWith(`${UPLOADS_PUBLIC_URL}/`) || !/^[\w.\-]+\.pdf$/i.test(name)) {
+      throw new BadRequestError('Upload the résumé file first, then register it');
+    }
+    const resume = await profilesRepository.createResume(candidate.id, input);
+    events.emit('ResumeUploaded', { resumeId: resume.id });
+    return resume;
   },
 
   async setPrimaryResume(userId: string, resumeId: string) {

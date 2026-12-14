@@ -1,6 +1,6 @@
 # bivio-ai
 
-Python service for Bivio's AI features. Part 1 is the **hybrid candidate-matching engine**: it ranks the talent pool for every open job and explains each score. It also includes the shared AI gateway the later features will use.
+Python service for Bivio's AI features. Part 1 is the **hybrid candidate-matching engine**: it ranks the talent pool for every open job and explains each score. It also includes the shared AI gateway the later features will use. Part 2 is **résumé parsing → profile autofill**; see [Résumé parsing](#résumé-parsing-part-2).
 
 ```
 bivio-backend (Node)                              bivio-ai (Python, this service)
@@ -13,7 +13,7 @@ bivio-backend (Node)                              bivio-ai (Python, this service
                                                       6. atomic swap of the job's current scores
 ```
 
-Node/Prisma owns the schema and migrations (`bivio-backend/prisma/migrations/*_ai_matching_engine`). This service uses plain SQL and writes only to `match_scores`, `ai_embeddings`, `ai_jobs` and `ai_usage`.
+Node/Prisma owns the schema and migrations (`bivio-backend/prisma/migrations/*_ai_matching_engine`). This service uses plain SQL and writes only to `match_scores`, `ai_embeddings`, `ai_jobs`, `ai_usage` and the parse columns of `resumes`.
 
 ## Setup
 
@@ -34,6 +34,8 @@ uvicorn app.main:app --port 8000        # API + queue worker (WORKER_ENABLED=tru
 python -m app.cli score-all             # score every OPEN job now
 python -m app.cli preview <job_id>      # dry run: ranking + explanations, nothing written
 python -m app.cli rollback hybrid-v1    # make an older model_version current again
+python -m app.cli parse-resume <id>     # parse one résumé now
+python -m app.cli parse-resumes [--all] # parse résumés never parsed (or all of them)
 ```
 
 Internal endpoints need the `X-Internal-Key` header: `POST /internal/match/jobs/{id}`, `POST /internal/match/candidates/{id}`, `GET /internal/match/jobs/{id}/preview`. `GET /health` is open.
@@ -80,3 +82,37 @@ Golden set results (15 candidates × 3 jobs, including two adversarial cases):
 | skills-only (keyword matcher) | 0.944 |
 
 The golden set is small and synthetic, so treat it as a regression gate, not a quality claim. Grow it with real, anonymised, recruiter-labelled pairs. `evals.replay` uses real hires, offers, interviews, rejections and proposal outcomes as labels. Its known bias: recruiters only judged candidates they were shown.
+
+## Résumé parsing (Part 2)
+
+Parsing uses no LLM. It runs on PyMuPDF and rules, so it is free, deterministic and fast (about 1 s per résumé, plus process start-up).
+
+```
+candidate uploads PDF ─► Node checks %PDF- magic + 5 MB, stores it, emits ResumeUploaded
+                         ─► ai_jobs PARSE_RESUME ─► worker:
+   1. read the file: RESUME_UPLOAD_DIR only (basename, no path traversal) or
+      RESUME_URL_PREFIXES allowlist (no redirects, size cap); anything else is refused
+   2. extract in a child process with a timeout (a hostile PDF can't hang the worker):
+      line boxes, two-column gutter detection, table rows kept as cells
+   3. sections from a heading dictionary; rules for dates, work, education
+      (including GPA/year tables), certifications, languages, links, headline
+   4. skills: only catalogue skills (+ aliases such as k8s, Postgres); short
+      ambiguous words like "Go" count only inside the skills section
+   5. resumes.parsed_text (the matcher reads it) + parsed_data (a draft) → SCORE_CANDIDATE
+candidate reviews the draft ─► POST /candidates/me/resumes/:id/apply
+   only ticked items are added; duplicates of what's already in the profile are skipped
+```
+
+Nothing is written to the profile without the candidate's review. Status is shown per résumé: `PENDING → PARSING → DONE | NO_TEXT` (scanned PDF; there's no OCR) `| FAILED`.
+
+Settings: `RESUME_UPLOAD_DIR` (for local dev: `../bivio-backend/uploads`), `RESUME_URL_PREFIXES`, `RESUME_MAX_BYTES`, `RESUME_PARSE_TIMEOUT_SECONDS`.
+
+### Evaluation
+
+```bash
+python -m evals.resume.run_resume_eval --gate   # 6 fictional résumés × 6 layouts; exits 1 below the minimums
+```
+
+Layouts: classic, two-column sidebar, pipe-separated, dates on their own line, an academic table, and "Label:" headings. Current result: every field is 1.00 and years-of-experience error is 0.0. The documents are synthetic, so this is a regression gate, not a quality claim. Before trusting accuracy numbers, add real, anonymised résumés (with consent) to `golden_resumes.json`.
+
+Known limits: no OCR for scanned PDFs; DOCX isn't accepted; skills outside the catalogue are shown to the candidate but can't be saved; PyMuPDF is AGPL-licensed. Check that licence fits how Bivio is distributed, or swap the extractor for pdfplumber/pypdfium2 behind `extract.py`.

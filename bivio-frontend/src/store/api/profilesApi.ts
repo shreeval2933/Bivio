@@ -1,5 +1,5 @@
 import { baseApi } from './baseApi';
-import type { CandidateProfile, Resume, Skill } from '@/types';
+import type { CandidateProfile, Resume, Skill, ResumeParseResult, ResumeApplyBody, ResumeApplyResult } from '@/types';
 
 export const profilesApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -54,6 +54,22 @@ export const profilesApi = baseApi.injectEndpoints({
         method: 'PATCH',
       }),
       invalidatesTags: [{ type: 'Profile', id: 'ME' }],
+    }),
+
+    // Résumé autofill (draft parsed by bivio-ai; nothing is saved until applied)
+    getResumeParsed: builder.query<ResumeParseResult, string>({
+      query: (id) => `/candidates/me/resumes/${id}/parsed`,
+      providesTags: (_r, _e, id) => [{ type: 'Profile', id: `RESUME-${id}` }],
+    }),
+
+    applyResumeAutofill: builder.mutation<ResumeApplyResult, { id: string; body: ResumeApplyBody }>({
+      query: ({ id, body }) => ({ url: `/candidates/me/resumes/${id}/apply`, method: 'POST', body }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: 'Profile', id: 'ME' }, { type: 'Profile', id: `RESUME-${id}` }],
+    }),
+
+    reparseResume: builder.mutation<{ queued: boolean; status: string }, string>({
+      query: (id) => ({ url: `/candidates/me/resumes/${id}/reparse`, method: 'POST' }),
+      invalidatesTags: (_r, _e, id) => [{ type: 'Profile', id: 'ME' }, { type: 'Profile', id: `RESUME-${id}` }],
     }),
 
     saveCandidateSkills: builder.mutation<CandidateProfile, { skills: Array<{ skillId: string; proficiency?: number; yearsOfExperience?: number }> }>({
@@ -256,6 +272,9 @@ export const {
   useUploadResumeFileMutation,
   useUploadOfferFileMutation,
   useSetPrimaryResumeMutation,
+  useGetResumeParsedQuery,
+  useApplyResumeAutofillMutation,
+  useReparseResumeMutation,
   useSaveCandidateSkillsMutation,
   useSaveWorkExperienceMutation,
   useSaveEducationMutation,

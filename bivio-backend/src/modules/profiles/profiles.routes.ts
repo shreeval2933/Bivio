@@ -7,8 +7,10 @@ import { paymentGateway } from '../../shared/paymentGateway';
 import { testHooksEnabled } from '../../shared/testHooks';
 import { events } from '../../shared/events';
 import { profilesController } from './profiles.controller';
+import { resumeAutofillService } from './resumeAutofill.service';
+import { UPLOADS_PUBLIC_URL } from './profiles.service';
 import {
-  updateCandidateProfileSchema, uploadResumeSchema, saveSkillsSchema,
+  updateCandidateProfileSchema, uploadResumeSchema, saveSkillsSchema, applyResumeSchema,
   saveWorkExperienceSchema, saveEducationSchema, saveCertificationsSchema, saveLanguagesSchema,
   savePortfolioSchema, portfolioProjectSchema, portfolioServiceSchema,
   updateRecruiterProfileSchema, updateCompanySchema, verifyPaymentMethodSchema, submitKycSchema,
@@ -21,7 +23,7 @@ router.use(['/candidates', '/recruiters'], authenticate);
 // education, résumé, portfolio...) changes what the AI matcher sees. One hook
 // here instead of an emit in every handler; the fee endpoint and raw file
 // upload are excluded because they don't change matchable content.
-const NON_MATCHING_CANDIDATE_WRITES = ['/candidates/me/profile-fee', '/candidates/me/resumes/upload-file'];
+const NON_MATCHING_CANDIDATE_WRITES = ['/candidates/me/profile-fee', '/candidates/me/resumes/upload-file', '/reparse'];
 router.use('/candidates/me', (req: AuthenticatedRequest, res, next) => {
   if (req.method !== 'GET' && !NON_MATCHING_CANDIDATE_WRITES.some((p) => req.originalUrl.includes(p))) {
     res.on('finish', () => {
@@ -102,25 +104,33 @@ router.get('/candidates/me', authorize('CANDIDATE'), profilesController.getCandi
 router.patch('/candidates/me', authorize('CANDIDATE'), validate(updateCandidateProfileSchema), profilesController.updateCandidateProfile);
 
 // ── Resumes ───────────────────────────────────────────────────────────────
+// Résumé files are parsed by bivio-ai (MuPDF), so only real PDFs within the
+// size the UI promises are stored. The bytes are checked, not the file name.
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 router.post('/candidates/me/resumes/upload-file', authorize('CANDIDATE'), (req, res, next) => {
   try {
     const { fileName, base64Data } = req.body;
-    if (!fileName || !base64Data) {
+    if (typeof fileName !== 'string' || typeof base64Data !== 'string' || !fileName || !base64Data) {
       return res.status(400).json({ error: 'BAD_REQUEST', message: 'fileName and base64Data are required' });
     }
     const fs = require('node:fs');
     const path = require('node:path');
     const buffer = Buffer.from(base64Data, 'base64');
+    if (buffer.length > MAX_RESUME_BYTES) {
+      return res.status(413).json({ error: 'PAYLOAD_TOO_LARGE', message: 'Résumé must be under 5 MB' });
+    }
+    if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+      return res.status(400).json({ error: 'BAD_REQUEST', message: 'Only PDF files are accepted' });
+    }
     const uploadDir = path.join(process.cwd(), 'uploads');
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
-    const safeFileName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.\-_]/g, '_')}`;
-    const filePath = path.join(uploadDir, safeFileName);
-    fs.writeFileSync(filePath, buffer);
+    const base = fileName.replace(/\.pdf$/i, '').replace(/[^a-zA-Z0-9.\-_]/g, '_').slice(0, 100);
+    const safeFileName = `${Date.now()}-${base}.pdf`;
+    fs.writeFileSync(path.join(uploadDir, safeFileName), buffer);
 
-    const fileUrl = `http://localhost:4000/uploads/${safeFileName}`;
-    res.json({ fileUrl });
+    res.json({ fileUrl: `${UPLOADS_PUBLIC_URL}/${safeFileName}` });
   } catch (err) {
     next(err);
   }
@@ -128,6 +138,17 @@ router.post('/candidates/me/resumes/upload-file', authorize('CANDIDATE'), (req, 
 
 router.post('/candidates/me/resumes', authorize('CANDIDATE'), validate(uploadResumeSchema), profilesController.uploadResume);
 router.patch('/candidates/me/resumes/:id/primary', authorize('CANDIDATE'), profilesController.setPrimaryResume);
+
+// Résumé autofill: read the parsed draft, merge confirmed items, or re-parse.
+router.get('/candidates/me/resumes/:id/parsed', authorize('CANDIDATE'), async (req: AuthenticatedRequest, res, next) => {
+  try { res.json(await resumeAutofillService.getParsed(req.user!.id, req.params.id)); } catch (err) { next(err); }
+});
+router.post('/candidates/me/resumes/:id/apply', authorize('CANDIDATE'), validate(applyResumeSchema), async (req: AuthenticatedRequest, res, next) => {
+  try { res.json(await resumeAutofillService.apply(req.user!.id, req.params.id, req.body)); } catch (err) { next(err); }
+});
+router.post('/candidates/me/resumes/:id/reparse', authorize('CANDIDATE'), async (req: AuthenticatedRequest, res, next) => {
+  try { res.status(202).json(await resumeAutofillService.reparse(req.user!.id, req.params.id)); } catch (err) { next(err); }
+});
 
 // ── Structured profile sections ──────────────────────────────────────────
 router.put('/candidates/me/skills', authorize('CANDIDATE'), validate(saveSkillsSchema), profilesController.saveSkills);

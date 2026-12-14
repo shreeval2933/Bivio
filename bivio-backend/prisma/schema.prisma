@@ -350,6 +350,15 @@ model Resume {
   isPrimary   Boolean  @default(false) @map("is_primary")
   uploadedAt  DateTime @default(now()) @map("uploaded_at")
 
+  // Résumé parsing (bivio-ai, rule-based, no LLM). parsedData is a draft the
+  // candidate reviews; nothing reaches the profile until they confirm it.
+  // parseStatus: PENDING | PARSING | DONE | NO_TEXT | FAILED
+  parseStatus   String?   @map("parse_status")
+  parsedData    Json?     @map("parsed_data")
+  parserVersion String?   @map("parser_version")
+  parseError    String?   @map("parse_error")
+  parsedAt      DateTime? @map("parsed_at")
+
   candidate    CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   applications Application[]
 

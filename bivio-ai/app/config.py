@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     candidate_pool_limit: int = 2000     # above this, prefilter by vector similarity first
     resume_text_max_chars: int = 6000
 
+    # ── Résumé parsing (rule-based, no LLM) ──
+    # Folder where bivio-backend saves uploads (same machine). Unset = disabled.
+    resume_upload_dir: str | None = None
+    # Comma-separated URL prefixes allowed to be fetched (e.g. a storage bucket).
+    resume_url_prefixes: str | None = None
+    resume_max_bytes: int = 5 * 1024 * 1024
+    resume_parse_timeout_seconds: float = 30.0
+
     # ── Cache (optional). Upstash works: rediss://default:<token>@<host>:6379
     redis_url: str | None = None
     cache_ttl_seconds: int = 7 * 24 * 3600

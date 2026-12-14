@@ -6,6 +6,8 @@
   python -m app.cli preview <job_id> [--limit 10] [--llm]
   python -m app.cli rollback <model_version> [--job <job_id>]
   python -m app.cli worker                 # run the queue consumer in the foreground
+  python -m app.cli parse-resume <resume_id>
+  python -m app.cli parse-resumes [--all]  # backfill: unparsed résumés (or every one)
 """
 from __future__ import annotations
 
@@ -32,6 +34,8 @@ def main() -> None:
     rb.add_argument("model_version")
     rb.add_argument("--job")
     sub.add_parser("worker")
+    sub.add_parser("parse-resume").add_argument("resume_id")
+    sub.add_parser("parse-resumes").add_argument("--all", action="store_true")
     a = p.parse_args()
 
     if a.cmd == "score-job":
@@ -44,6 +48,17 @@ def main() -> None:
         out = pipeline.score_candidate(a.candidate_id)
     elif a.cmd == "preview":
         out = pipeline.preview_job(a.job_id, a.limit, a.llm)
+    elif a.cmd == "parse-resume":
+        from app.resume.pipeline import parse_resume
+
+        out = parse_resume(a.resume_id)
+    elif a.cmd == "parse-resumes":
+        from app.resume.pipeline import parse_resume
+
+        with connection() as conn:
+            where = "" if a.all else "WHERE parse_status IS NULL OR parse_status <> 'DONE'"
+            ids = [str(r["id"]) for r in conn.execute(f"SELECT id FROM resumes {where} ORDER BY uploaded_at")]
+        out = [parse_resume(i) for i in ids]
     elif a.cmd == "rollback":
         with connection() as conn:
             out = {"jobsRolledBack": store.rollback(conn, a.model_version, a.job)}

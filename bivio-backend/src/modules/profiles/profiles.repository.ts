@@ -3,7 +3,14 @@ import { prisma } from '../../shared/prisma';
 const CANDIDATE_INCLUDE = {
   user: true,
   skills: { include: { skill: true } },
-  resumes: { orderBy: { version: 'desc' as const } },
+  // parsedText / parsedData are large and only read by the autofill endpoint.
+  resumes: {
+    orderBy: { version: 'desc' as const },
+    select: {
+      id: true, version: true, fileUrl: true, fileName: true, mimeType: true, sizeBytes: true,
+      isPrimary: true, uploadedAt: true, parseStatus: true, parseError: true, parsedAt: true,
+    },
+  },
   workExperience: { orderBy: { startDate: 'desc' as const } },
   education: { orderBy: { startYear: 'desc' as const } },
   certifications: { orderBy: { issueDate: 'desc' as const } },
@@ -25,7 +32,10 @@ export const profilesRepository = {
   async createResume(candidateId: string, data: { fileUrl: string; fileName: string; mimeType: string; sizeBytes: number }) {
     const count = await prisma.resume.count({ where: { candidateId } });
     return prisma.resume.create({
-      data: { candidateId, version: count + 1, isPrimary: count === 0, ...data, sizeBytes: BigInt(data.sizeBytes) },
+      data: {
+        candidateId, version: count + 1, isPrimary: count === 0, ...data, sizeBytes: BigInt(data.sizeBytes),
+        parseStatus: 'PENDING',
+      },
     });
   },
 

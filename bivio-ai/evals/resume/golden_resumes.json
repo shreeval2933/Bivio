@@ -1,0 +1,120 @@
+{
+  "_note": "Fictional people. Each spec is rendered in every layout of make_pdf.py; expected_* are the answers the parser should return. Traps: 'go live' in prose must not produce the skill Go; React Native must not also produce React; k8s/Tailwind/Illustrator/UI-UX are aliases.",
+  "specs": [
+    {
+      "id": "backend",
+      "name": "Arnav Kulkarni", "city": "Pune", "phone": "+91 98220 11223", "email": "arnav.k@example.com",
+      "headline": "Senior Software Engineer · Distributed systems",
+      "summary": "Backend engineer with seven years of building reliable ledger and settlement services for high volume consumer finance products.",
+      "skills_listed": ["Node.js", "PostgreSQL", "Docker", "AWS", "k8s", "Kafka"],
+      "expected_skills": ["Node.js", "PostgreSQL", "Docker", "AWS", "Kubernetes", "Kafka"],
+      "work": [
+        {"title": "Senior Software Engineer", "company": "Paystream Labs", "start": "2021-03", "end": null,
+         "bullets": ["Built ledger services handling two million transactions a day", "Helped the payments team go live in three new markets"]},
+        {"title": "Software Engineer", "company": "Cloudkart", "start": "2018-07", "end": "2021-02",
+         "bullets": ["Owned the order service and its on-call rotation"]}
+      ],
+      "education": [
+        {"degree": "B.Tech", "field": "Computer Science", "institution": "National Institute of Technology Trichy", "start": 2014, "end": 2018, "grade": 8.4}
+      ],
+      "certifications": [{"name": "AWS Certified Solutions Architect", "org": "Amazon Web Services", "date": "2022-05"}],
+      "languages": [["English", "Fluent"], ["Hindi", "Native"]]
+    },
+    {
+      "id": "frontend",
+      "name": "Diya Menon", "city": "Bengaluru", "phone": "+91 99001 22334", "email": "diya.m@example.com",
+      "headline": "Frontend Developer · design systems",
+      "summary": "Frontend developer who enjoys turning product ideas into fast, accessible interfaces and maintaining shared component libraries.",
+      "skills_listed": ["React", "TypeScript", "Next.js", "Tailwind", "Jest"],
+      "expected_skills": ["React", "TypeScript", "Next.js", "Tailwind CSS", "Jest"],
+      "work": [
+        {"title": "Frontend Developer", "company": "Brightloop", "start": "2022-01", "end": null,
+         "bullets": ["Rebuilt the checkout flow and cut drop-off by eighteen percent"]},
+        {"title": "UI Engineer Intern", "company": "Pixelcraft", "start": "2021-06", "end": "2021-12",
+         "bullets": ["Built marketing pages and fixed accessibility issues"]}
+      ],
+      "education": [
+        {"degree": "BCA", "field": "Computer Applications", "institution": "Christ University", "start": 2018, "end": 2021, "grade": 8.1}
+      ],
+      "certifications": [],
+      "languages": [["English", "Fluent"], ["Malayalam", "Native"]]
+    },
+    {
+      "id": "analyst",
+      "name": "Farah Qureshi", "city": "Hyderabad", "phone": "+91 90000 33445", "email": "farah.q@example.com",
+      "headline": "Data Analyst · retail and supply chain",
+      "summary": "Analyst who builds dashboards and forecasting models that store and category managers actually use every week.",
+      "skills_listed": ["SQL", "Power BI", "Python", "Pandas", "Tableau"],
+      "expected_skills": ["SQL", "Power BI", "Python", "Pandas", "Tableau"],
+      "work": [
+        {"title": "Data Analyst", "company": "Retailbridge", "start": "2020-02", "end": null,
+         "bullets": ["Automated the weekly sales review for four hundred stores"]},
+        {"title": "Business Analyst", "company": "Finmark Solutions", "start": "2017-08", "end": "2020-01",
+         "bullets": ["Wrote requirements and tracked delivery for the lending team"]}
+      ],
+      "education": [
+        {"degree": "M.Sc", "field": "Statistics", "institution": "University of Hyderabad", "start": 2015, "end": 2017, "grade": 8.7},
+        {"degree": "B.Sc", "field": "Mathematics", "institution": "Osmania University", "start": 2012, "end": 2015, "grade": 7.9}
+      ],
+      "certifications": [{"name": "Microsoft Certified Data Analyst Associate", "org": "Microsoft", "date": "2021-09"}],
+      "languages": [["English", "Fluent"], ["Urdu", "Native"]]
+    },
+    {
+      "id": "devops",
+      "name": "Gaurav Bhatia", "city": "Noida", "phone": "+91 98111 44556", "email": "gaurav.b@example.com",
+      "headline": "DevOps Engineer · platform and reliability",
+      "summary": "Platform engineer focused on infrastructure as code, safe deployments and keeping on-call quiet.",
+      "skills_listed": ["Terraform", "AWS", "Kubernetes", "Linux", "CI/CD", "Docker"],
+      "expected_skills": ["Terraform", "AWS", "Kubernetes", "Linux", "CI/CD", "Docker"],
+      "work": [
+        {"title": "DevOps Engineer", "company": "Stackforge", "start": "2019-04", "end": null,
+         "bullets": ["Moved forty services to managed clusters with zero downtime"]},
+        {"title": "System Administrator", "company": "Netcore Hosting", "start": "2015-06", "end": "2019-03",
+         "bullets": ["Ran the shared hosting fleet and its backups"]}
+      ],
+      "education": [
+        {"degree": "B.E.", "field": "Information Technology", "institution": "Pune Institute of Computer Technology", "start": 2011, "end": 2015, "grade": 7.6}
+      ],
+      "certifications": [{"name": "Certified Kubernetes Administrator", "org": "Cloud Native Computing Foundation", "date": "2020-11"}],
+      "languages": [["English", "Fluent"]]
+    },
+    {
+      "id": "designer",
+      "name": "Ishita Rao", "city": "Mumbai", "phone": "+91 99670 55667", "email": "ishita.r@example.com",
+      "headline": "Product Designer · brand and web",
+      "summary": "Designer working across brand identity and conversion focused landing pages for consumer startups.",
+      "skills_listed": ["Figma", "UI/UX", "Illustrator", "Webflow"],
+      "expected_skills": ["Figma", "UI/UX Design", "Adobe Illustrator", "Webflow"],
+      "work": [
+        {"title": "Product Designer", "company": "Hueworks Studio", "start": "2021-09", "end": null,
+         "bullets": ["Designed the onboarding flow used by every new customer"]},
+        {"title": "Graphic Designer", "company": "Inkpot Media", "start": "2019-01", "end": "2021-08",
+         "bullets": ["Produced campaign artwork for retail clients"]}
+      ],
+      "education": [
+        {"degree": "B.Des", "field": "Communication Design", "institution": "National Institute of Design", "start": 2015, "end": 2019, "grade": 8.0}
+      ],
+      "certifications": [],
+      "languages": [["English", "Fluent"], ["Marathi", "Native"]]
+    },
+    {
+      "id": "mobile",
+      "name": "Kunal Shetty", "city": "Mangaluru", "phone": "+91 94480 66778", "email": "kunal.s@example.com",
+      "headline": "Junior Mobile Developer",
+      "summary": "Recent graduate building cross platform mobile apps with a focus on offline first experiences.",
+      "skills_listed": ["React Native", "Flutter", "Firebase", "TypeScript"],
+      "expected_skills": ["React Native", "Flutter", "TypeScript"],
+      "work": [
+        {"title": "Junior Mobile Developer", "company": "Swiftbyte", "start": "2024-07", "end": null,
+         "bullets": ["Shipped offline sync for the field sales app"]},
+        {"title": "Mobile Developer Intern", "company": "Appnest", "start": "2024-01", "end": "2024-06",
+         "bullets": ["Fixed crash reports and wrote widget tests"]}
+      ],
+      "education": [
+        {"degree": "B.Tech", "field": "Electronics and Communication", "institution": "Vellore Institute of Technology", "start": 2020, "end": 2024, "grade": 7.9}
+      ],
+      "certifications": [],
+      "languages": [["English", "Fluent"], ["Kannada", "Native"]]
+    }
+  ]
+}
