@@ -1000,14 +1000,16 @@ export default function SingleJobPage() {
                 </Stack>
 
                  <Stack spacing={1.5}>
-                  {(shortlist || []).slice(0, 5).map(({ candidate, score }: any) => (
+                  {(shortlist || []).slice(0, 5).map(({ candidate, score, explanation }: any) => (
                     <Stack key={candidate.id} direction="row" alignItems="center" spacing={1.5} sx={{ p: 1, borderRadius: 2, '&:hover': { bgcolor: 'rgba(0,0,0,0.02)' } }}>
                       <Avatar sx={{ bgcolor: 'primary.light', color: 'primary.dark', width: 32, height: 32, fontSize: '0.85rem' }}>
                         {candidate.user?.fullName?.[0] || '?'}
                       </Avatar>
                       <Box sx={{ flex: 1 }}>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>{candidate.user?.fullName || 'Anonymous'}</Typography>
-                        <Typography variant="caption" color="text.secondary">{candidate.location}</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          {explanation?.strengths?.[0] || candidate.location}
+                        </Typography>
                       </Box>
                       <Chip label={`${score}%`} color={Number(score) >= 80 ? 'success' : Number(score) >= 60 ? 'warning' : 'default'} size="small" sx={{ fontWeight: 700 }} />
                     </Stack>

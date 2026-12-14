@@ -5,6 +5,7 @@ import { validate } from '../../middleware/validate';
 import { prisma } from '../../shared/prisma';
 import { paymentGateway } from '../../shared/paymentGateway';
 import { testHooksEnabled } from '../../shared/testHooks';
+import { events } from '../../shared/events';
 import { profilesController } from './profiles.controller';
 import {
   updateCandidateProfileSchema, uploadResumeSchema, saveSkillsSchema,
@@ -15,6 +16,22 @@ import {
 
 const router = Router();
 router.use(['/candidates', '/recruiters'], authenticate);
+
+// Any successful write to a candidate's own profile (details, skills, work,
+// education, résumé, portfolio...) changes what the AI matcher sees. One hook
+// here instead of an emit in every handler; the fee endpoint and raw file
+// upload are excluded because they don't change matchable content.
+const NON_MATCHING_CANDIDATE_WRITES = ['/candidates/me/profile-fee', '/candidates/me/resumes/upload-file'];
+router.use('/candidates/me', (req: AuthenticatedRequest, res, next) => {
+  if (req.method !== 'GET' && !NON_MATCHING_CANDIDATE_WRITES.some((p) => req.originalUrl.includes(p))) {
+    res.on('finish', () => {
+      if (res.statusCode < 400 && req.user?.role === 'CANDIDATE') {
+        events.emit('CandidateProfileChanged', { userId: req.user.id });
+      }
+    });
+  }
+  next();
+});
 
 // ── Public configuration ──────────────────────────────────────────────────
 router.get('/settings/public', async (req, res, next) => {

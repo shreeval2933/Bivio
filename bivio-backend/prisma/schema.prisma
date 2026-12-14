@@ -510,6 +510,9 @@ model MatchScore {
   candidateId  String   @map("candidate_id") @db.Uuid
   score        Decimal  @db.Decimal(5, 2)
   breakdown    Json?                        // { factorName: { score, max } } pairs
+  // Human-readable "why": { strengths[], gaps[], summary, semantic, llm{...} }.
+  // Kept out of `breakdown` because the UI iterates breakdown's keys as factors.
+  explanation  Json?
   modelVersion String?  @map("model_version")
   isCurrent    Boolean  @default(true) @map("is_current")
   computedAt   DateTime @default(now()) @map("computed_at")
@@ -1371,4 +1374,68 @@ model SupportTicket {
   @@index([userId])
   @@index([status])
   @@map("support_tickets")
+}
+
+// ═══════════════════════════════════════════════════════════
+// AI SERVICE (bivio-ai, Python/FastAPI)
+// Node owns these tables' migrations; the Python service reads/writes rows.
+// ═══════════════════════════════════════════════════════════
+
+// One embedding per (entity, model). contentHash lets the worker skip
+// re-embedding when the source text has not changed. The column is an
+// untyped pgvector `vector` so switching embedding models (different
+// dimensions) needs no migration; similarity is only ever computed between
+// rows of the same model.
+model AiEmbedding {
+  id          String                 @id @default(uuid()) @db.Uuid
+  entityType  String                 @map("entity_type") @db.VarChar(16) // JOB | CANDIDATE
+  entityId    String                 @map("entity_id") @db.Uuid
+  model       String                 @db.VarChar(100)
+  contentHash String                 @map("content_hash") @db.VarChar(64)
+  embedding   Unsupported("vector")
+  updatedAt   DateTime               @default(now()) @map("updated_at")
+
+  @@unique([entityType, entityId, model])
+  @@map("ai_embeddings")
+}
+
+// Postgres-backed work queue shared by Node (producer) and the Python worker
+// (consumer, SELECT ... FOR UPDATE SKIP LOCKED). A partial unique index in the
+// migration keeps at most one PENDING row per (kind, entity), so bursts of
+// profile edits collapse into a single rescore.
+model AiJob {
+  id        String    @id @default(uuid()) @db.Uuid
+  kind      String    @db.VarChar(32) // SCORE_JOB | SCORE_CANDIDATE
+  entityId  String    @map("entity_id") @db.Uuid
+  status    String    @default("PENDING") @db.VarChar(16) // PENDING | RUNNING | DONE | FAILED
+  attempts  Int       @default(0) @db.SmallInt
+  runAfter  DateTime  @default(now()) @map("run_after")
+  lockedAt  DateTime? @map("locked_at")
+  lastError String?   @map("last_error")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @map("updated_at")
+
+  @@index([status, runAfter])
+  @@map("ai_jobs")
+}
+
+// One row per LLM call made through the AI gateway: cost and latency per feature.
+model AiUsage {
+  id            String   @id @default(uuid()) @db.Uuid
+  feature       String   @db.VarChar(48)
+  provider      String   @db.VarChar(24)
+  model         String   @db.VarChar(64)
+  promptVersion String?  @map("prompt_version") @db.VarChar(64)
+  inputTokens   Int      @default(0) @map("input_tokens")
+  outputTokens  Int      @default(0) @map("output_tokens")
+  costUsd       Decimal  @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  latencyMs     Int      @default(0) @map("latency_ms")
+  success       Boolean
+  cached        Boolean  @default(false)
+  errorCode     String?  @map("error_code") @db.VarChar(64)
+  userId        String?  @map("user_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([feature, createdAt])
+  @@map("ai_usage")
 }

@@ -1,0 +1,755 @@
+{
+  "version": "golden_v1",
+  "note": "Synthetic, hand-labelled set for regression testing the matcher. Grades: 3 = would hire / ideal, 2 = strong shortlist, 1 = possible, 0 = not a fit. Unlisted pairs are 0. Grow this with real anonymised jobs and recruiter-reviewed labels. Includes adversarial cases: a keyword-stuffed profile with unrelated work history, and a strong analyst whose tools appear only in their work description.",
+  "skills": {
+    "s-node": "Node.js",
+    "s-pg": "PostgreSQL",
+    "s-kafka": "Kafka",
+    "s-redis": "Redis",
+    "s-aws": "AWS",
+    "s-java": "Java",
+    "s-spring": "Spring Boot",
+    "s-react": "React",
+    "s-ts": "TypeScript",
+    "s-redux": "Redux",
+    "s-rn": "React Native",
+    "s-sql": "SQL",
+    "s-pbi": "Power BI",
+    "s-excel": "Excel",
+    "s-python": "Python",
+    "s-tableau": "Tableau",
+    "s-spark": "Spark",
+    "s-airflow": "Airflow",
+    "s-ga": "Google Analytics",
+    "s-flutter": "Flutter",
+    "s-dart": "Dart",
+    "s-firebase": "Firebase"
+  },
+  "jobs": [
+    {
+      "id": "j-backend",
+      "job_type": "FULL_TIME",
+      "title": "Senior Backend Engineer — Payments",
+      "description": "Own the settlement and reconciliation services that move money for 1,200 SMEs. Design idempotent payment flows, event-driven pipelines and ledgers that stay correct under retries.",
+      "responsibilities": "Build Node.js services on PostgreSQL, run Kafka consumers, mentor two engineers, review designs for correctness.",
+      "location": "Bengaluru (Hybrid)",
+      "is_remote": false,
+      "experience_level": "SENIOR",
+      "min_experience_years": 5,
+      "max_experience_years": 9,
+      "min_education_level": "BACHELORS",
+      "notice_period_preference": "DAYS_60",
+      "skills": [
+        {
+          "id": "s-node",
+          "mandatory": true
+        },
+        {
+          "id": "s-pg",
+          "mandatory": true
+        },
+        {
+          "id": "s-kafka"
+        },
+        {
+          "id": "s-redis"
+        },
+        {
+          "id": "s-aws"
+        }
+      ]
+    },
+    {
+      "id": "j-analyst",
+      "job_type": "FULL_TIME",
+      "title": "Data Analyst — Store Growth",
+      "description": "Turn store-level sales and inventory data into reorder and pricing decisions for neighbourhood grocery stores. Build dashboards the operations team uses daily.",
+      "responsibilities": "Write SQL against the warehouse, build Power BI reports, size experiments with store managers.",
+      "location": "Pune / Remote",
+      "is_remote": true,
+      "experience_level": "MID",
+      "min_experience_years": 2,
+      "max_experience_years": 5,
+      "min_education_level": "BACHELORS",
+      "notice_period_preference": "DAYS_30",
+      "skills": [
+        {
+          "id": "s-sql",
+          "mandatory": true
+        },
+        {
+          "id": "s-pbi"
+        },
+        {
+          "id": "s-excel"
+        },
+        {
+          "id": "s-python"
+        }
+      ]
+    },
+    {
+      "id": "j-rn",
+      "job_type": "FREELANCE",
+      "title": "React Native POS app — crash fixes & offline sync sprint",
+      "description": "Our React Native point-of-sale app crashes on 2GB Android phones with large product lists, and bills sometimes fail to sync offline. Fix list performance and build reliable offline sync with tests.",
+      "deliverables": [
+        "Crash-free product list at 12k SKUs",
+        "Offline bill sync with idempotent replay"
+      ],
+      "is_remote": true,
+      "freelance_experience_level": "INTERMEDIATE",
+      "budget": 110000,
+      "budget_type": "FIXED",
+      "project_length_estimate": "W1_4",
+      "skills": [
+        {
+          "id": "s-rn",
+          "mandatory": true
+        },
+        {
+          "id": "s-ts"
+        },
+        {
+          "id": "s-redux"
+        }
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "id": "c-payments",
+      "headline": "Backend engineer, payments infrastructure",
+      "experience_years": 6,
+      "highest_education": "B.Tech, Computer Science",
+      "location": "Bengaluru, Karnataka",
+      "notice_period": "DAYS_60",
+      "skills": [
+        [
+          "s-node",
+          5,
+          6
+        ],
+        [
+          "s-pg",
+          4,
+          5
+        ],
+        [
+          "s-kafka",
+          4,
+          3
+        ],
+        [
+          "s-redis",
+          3,
+          3
+        ],
+        [
+          "s-aws",
+          3,
+          4
+        ]
+      ],
+      "work": [
+        {
+          "title": "Senior Software Engineer",
+          "company": "Razorleaf Payments",
+          "description": "Built settlement and reconciliation services in Node.js and PostgreSQL; Kafka event pipelines for payouts; designed a double-entry ledger."
+        },
+        {
+          "title": "Software Engineer",
+          "company": "Zestmoney",
+          "description": "Loan disbursal APIs and retry-safe payment callbacks."
+        }
+      ]
+    },
+    {
+      "id": "c-java-fintech",
+      "headline": "Java backend engineer in lending",
+      "experience_years": 7,
+      "highest_education": "B.E., Information Technology",
+      "location": "Bengaluru",
+      "notice_period": "DAYS_90",
+      "skills": [
+        [
+          "s-java",
+          5,
+          7
+        ],
+        [
+          "s-spring",
+          5,
+          6
+        ],
+        [
+          "s-pg",
+          4,
+          6
+        ],
+        [
+          "s-kafka",
+          4,
+          4
+        ],
+        [
+          "s-aws",
+          3,
+          3
+        ],
+        [
+          "s-node",
+          2,
+          1
+        ]
+      ],
+      "work": [
+        {
+          "title": "Lead Engineer",
+          "company": "CreditBee",
+          "description": "Loan ledger and repayment reconciliation on Spring Boot and Kafka; some internal tools in Node.js."
+        }
+      ]
+    },
+    {
+      "id": "c-junior-node",
+      "headline": "Junior full-stack developer",
+      "experience_years": 1,
+      "highest_education": "B.Tech, Computer Science",
+      "location": "Kolkata",
+      "notice_period": "IMMEDIATE",
+      "skills": [
+        [
+          "s-node",
+          3,
+          1
+        ],
+        [
+          "s-pg",
+          2,
+          1
+        ],
+        [
+          "s-react",
+          3,
+          1
+        ]
+      ],
+      "work": [
+        {
+          "title": "Associate Software Engineer",
+          "company": "Classplus",
+          "description": "Admin panels in React and small Node.js APIs."
+        }
+      ]
+    },
+    {
+      "id": "c-frontend",
+      "headline": "Frontend engineer, React and TypeScript",
+      "experience_years": 4,
+      "highest_education": "B.E., Computer Engineering",
+      "location": "Chennai",
+      "notice_period": "DAYS_30",
+      "open_to_freelance": true,
+      "skills": [
+        [
+          "s-react",
+          5,
+          4
+        ],
+        [
+          "s-ts",
+          4,
+          3
+        ],
+        [
+          "s-redux",
+          4,
+          3
+        ],
+        [
+          "s-rn",
+          3,
+          1
+        ]
+      ],
+      "work": [
+        {
+          "title": "Frontend Engineer",
+          "company": "Freshworks",
+          "description": "Data-dense dashboards in React; shipped one React Native companion app."
+        }
+      ],
+      "portfolio": {
+        "hourly_rate": 1300,
+        "total_contracts": 1,
+        "avg_rating": 4.5,
+        "projects": [
+          {
+            "title": "Field sales companion app",
+            "description": "React Native app with offline order capture",
+            "skills": [
+              "s-rn",
+              "s-ts"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c-rn-freelancer",
+      "headline": "React Native engineer for startups",
+      "experience_years": 3,
+      "highest_education": "B.E., Information Technology",
+      "location": "Chennai",
+      "open_to_freelance": true,
+      "skills": [
+        [
+          "s-rn",
+          5,
+          3
+        ],
+        [
+          "s-ts",
+          4,
+          3
+        ],
+        [
+          "s-redux",
+          4,
+          3
+        ],
+        [
+          "s-react",
+          4,
+          3
+        ]
+      ],
+      "work": [
+        {
+          "title": "Freelance Mobile Engineer",
+          "company": "Independent",
+          "description": "React Native apps for retail and agri startups; FlashList performance work and offline-first sync."
+        }
+      ],
+      "portfolio": {
+        "hourly_rate": 1200,
+        "total_contracts": 6,
+        "avg_rating": 4.8,
+        "projects": [
+          {
+            "title": "Kisan Mandi price alerts",
+            "description": "React Native app rendering 8,000-row price lists on 2GB devices",
+            "skills": [
+              "s-rn",
+              "s-ts"
+            ]
+          },
+          {
+            "title": "Kirana billing app",
+            "description": "Offline bill queue with idempotent sync",
+            "skills": [
+              "s-rn",
+              "s-redux"
+            ]
+          },
+          {
+            "title": "Delivery tracker",
+            "description": "Background location and push notifications",
+            "skills": [
+              "s-rn"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c-retail-analyst",
+      "headline": "Retail analytics, SQL and Power BI",
+      "experience_years": 4,
+      "highest_education": "M.Sc., Statistics",
+      "location": "Pune, Maharashtra",
+      "notice_period": "IMMEDIATE",
+      "skills": [
+        [
+          "s-sql",
+          5,
+          4
+        ],
+        [
+          "s-pbi",
+          4,
+          3
+        ],
+        [
+          "s-excel",
+          5,
+          4
+        ],
+        [
+          "s-python",
+          3,
+          2
+        ]
+      ],
+      "work": [
+        {
+          "title": "Business Analyst",
+          "company": "Reliance Retail",
+          "description": "Store-level sales and reorder-frequency analysis; Power BI dashboards for 300 stores."
+        }
+      ]
+    },
+    {
+      "id": "c-bi-logistics",
+      "headline": "BI developer, logistics",
+      "experience_years": 5,
+      "highest_education": "B.Tech, Electronics",
+      "location": "Kochi, Kerala",
+      "notice_period": "DAYS_30",
+      "skills": [
+        [
+          "s-sql",
+          4,
+          5
+        ],
+        [
+          "s-tableau",
+          4,
+          4
+        ],
+        [
+          "s-pbi",
+          2,
+          1
+        ],
+        [
+          "s-python",
+          4,
+          3
+        ]
+      ],
+      "work": [
+        {
+          "title": "Senior Analyst, Network Planning",
+          "company": "Delhivery",
+          "description": "Hub capacity dashboards and SQL models for operations."
+        }
+      ]
+    },
+    {
+      "id": "c-data-engineer",
+      "headline": "Data engineer, batch and streaming pipelines",
+      "experience_years": 6,
+      "highest_education": "B.Tech, Computer Science",
+      "location": "Hyderabad",
+      "notice_period": "DAYS_60",
+      "skills": [
+        [
+          "s-python",
+          5,
+          6
+        ],
+        [
+          "s-sql",
+          4,
+          6
+        ],
+        [
+          "s-spark",
+          4,
+          4
+        ],
+        [
+          "s-airflow",
+          4,
+          3
+        ],
+        [
+          "s-aws",
+          4,
+          4
+        ]
+      ],
+      "work": [
+        {
+          "title": "Senior Data Engineer",
+          "company": "Swiggy",
+          "description": "Spark and Airflow pipelines feeding the data warehouse."
+        }
+      ]
+    },
+    {
+      "id": "c-marketing",
+      "headline": "Marketing analyst",
+      "experience_years": 2,
+      "highest_education": "BBA, Marketing",
+      "location": "Mumbai",
+      "notice_period": "DAYS_15",
+      "skills": [
+        [
+          "s-excel",
+          4,
+          2
+        ],
+        [
+          "s-ga",
+          4,
+          2
+        ],
+        [
+          "s-sql",
+          2,
+          1
+        ]
+      ],
+      "work": [
+        {
+          "title": "Marketing Analyst",
+          "company": "Nykaa",
+          "description": "Campaign reporting in Excel and Google Analytics."
+        }
+      ]
+    },
+    {
+      "id": "c-fresher",
+      "headline": "Computer science graduate",
+      "experience_years": 0,
+      "highest_education": "B.Tech, Computer Science",
+      "location": "Pune",
+      "notice_period": "IMMEDIATE",
+      "skills": [
+        [
+          "s-python",
+          2,
+          0
+        ],
+        [
+          "s-sql",
+          2,
+          0
+        ],
+        [
+          "s-java",
+          2,
+          0
+        ]
+      ],
+      "work": []
+    },
+    {
+      "id": "c-node-midlevel",
+      "headline": "Full-stack engineer, Node.js and React",
+      "experience_years": 4,
+      "highest_education": "B.Tech, Information Technology",
+      "location": "Bengaluru",
+      "notice_period": "DAYS_30",
+      "skills": [
+        [
+          "s-node",
+          4,
+          4
+        ],
+        [
+          "s-pg",
+          3,
+          3
+        ],
+        [
+          "s-react",
+          4,
+          4
+        ],
+        [
+          "s-redis",
+          2,
+          1
+        ]
+      ],
+      "work": [
+        {
+          "title": "Software Engineer",
+          "company": "Meesho",
+          "description": "Checkout and order services in Node.js on PostgreSQL; payment status webhooks."
+        }
+      ]
+    },
+    {
+      "id": "c-flutter",
+      "headline": "Flutter mobile developer",
+      "experience_years": 3,
+      "highest_education": "B.Sc., Computer Science",
+      "location": "Jaipur",
+      "open_to_freelance": true,
+      "skills": [
+        [
+          "s-flutter",
+          5,
+          3
+        ],
+        [
+          "s-dart",
+          5,
+          3
+        ],
+        [
+          "s-firebase",
+          4,
+          3
+        ]
+      ],
+      "work": [
+        {
+          "title": "Mobile Developer",
+          "company": "Independent",
+          "description": "Flutter apps with Firebase backends."
+        }
+      ],
+      "portfolio": {
+        "hourly_rate": 1000,
+        "total_contracts": 4,
+        "avg_rating": 4.6,
+        "projects": [
+          {
+            "title": "Gym booking app",
+            "description": "Flutter app with offline class schedule",
+            "skills": [
+              "s-flutter"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c-rn-senior-expensive",
+      "headline": "Senior React Native consultant",
+      "experience_years": 7,
+      "highest_education": "B.Tech, Computer Science",
+      "location": "Bengaluru",
+      "open_to_freelance": true,
+      "skills": [
+        [
+          "s-rn",
+          5,
+          5
+        ],
+        [
+          "s-ts",
+          5,
+          5
+        ],
+        [
+          "s-redux",
+          5,
+          5
+        ]
+      ],
+      "work": [
+        {
+          "title": "Mobile Consultant",
+          "company": "Independent",
+          "description": "React Native performance audits and offline-first architecture for fintech apps."
+        }
+      ],
+      "portfolio": {
+        "hourly_rate": 4500,
+        "total_contracts": 15,
+        "avg_rating": 4.9,
+        "projects": [
+          {
+            "title": "Wallet app performance audit",
+            "description": "Cut React Native startup time by 40%",
+            "skills": [
+              "s-rn",
+              "s-ts"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "c-keyword-stuffer",
+      "headline": "Customer support executive",
+      "experience_years": 6,
+      "highest_education": "B.Com",
+      "location": "Bengaluru",
+      "notice_period": "DAYS_30",
+      "skills": [
+        [
+          "s-node",
+          3,
+          6
+        ],
+        [
+          "s-pg",
+          3,
+          6
+        ],
+        [
+          "s-kafka",
+          3,
+          6
+        ],
+        [
+          "s-redis",
+          3,
+          6
+        ],
+        [
+          "s-aws",
+          3,
+          6
+        ]
+      ],
+      "work": [
+        {
+          "title": "Customer Support Executive",
+          "company": "Flipkart",
+          "description": "Handled customer tickets and refund escalations over phone and email; trained new support agents."
+        }
+      ]
+    },
+    {
+      "id": "c-analyst-unlisted",
+      "headline": "Analyst, retail chain sales",
+      "experience_years": 3,
+      "highest_education": "B.Sc., Mathematics",
+      "location": "Nagpur",
+      "notice_period": "DAYS_30",
+      "skills": [
+        [
+          "s-sql",
+          4,
+          3
+        ]
+      ],
+      "work": [
+        {
+          "title": "Sales Analyst",
+          "company": "DMart",
+          "description": "Built Power BI dashboards for store-level sales and stock-outs; Python forecasts for weekly reorder quantities; heavy Excel modelling."
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "j-backend": {
+      "c-payments": 3,
+      "c-java-fintech": 2,
+      "c-node-midlevel": 2,
+      "c-keyword-stuffer": 0
+    },
+    "j-analyst": {
+      "c-retail-analyst": 3,
+      "c-bi-logistics": 2,
+      "c-data-engineer": 1,
+      "c-marketing": 1,
+      "c-analyst-unlisted": 2
+    },
+    "j-rn": {
+      "c-rn-freelancer": 3,
+      "c-rn-senior-expensive": 2,
+      "c-frontend": 2
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { prisma } from './shared/prisma';
 import { registerSockets } from './sockets';
 import { publishStaleReviews } from './jobs/publishStaleReviews';
 import { registerNotificationListeners } from './modules/messaging/notification.listeners';
+import { registerMatchingListeners } from './modules/matching/matching.listeners';
 
 const httpServer = createServer(app);
 
@@ -15,6 +16,7 @@ const io = new SocketIOServer(httpServer, {
 
 registerSockets(io);
 registerNotificationListeners();
+registerMatchingListeners();
 
 httpServer.listen(env.PORT, () => {
   // eslint-disable-next-line no-console

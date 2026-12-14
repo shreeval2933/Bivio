@@ -48,6 +48,25 @@ import { getCandidatesPool, getApplications, getInvitations, saveInvitation } fr
 import { useGetJobByIdQuery, useGetShortlistQuery } from '@/store/api/jobsApi';
 import type { Job, CandidateProfile } from '@/types';
 
+// Factor keys match the breakdown written by the matching engine (bivio-ai).
+const FACTOR_LABELS: Record<string, string> = {
+  skills: 'Skills Fit', exp: 'Experience Level', edu: 'Education Match', domain: 'Domain Relevance',
+  practical: 'Practical Fit', skill: 'Skill Match', portfolio: 'Portfolio Match', rate: 'Rate Fit',
+  trackRecord: 'Track Record', availability: 'Availability Fit',
+};
+// Used only when a score has no stored weights (mock data).
+const DEFAULT_FACTOR_MAX: Record<string, number> = {
+  skills: 35, exp: 25, edu: 15, domain: 15, practical: 10,
+  skill: 35, portfolio: 30, rate: 15, trackRecord: 15, availability: 5,
+};
+
+interface MatchExplanation {
+  source: 'rules' | 'llm';
+  summary?: string;
+  strengths?: string[];
+  gaps?: string[];
+}
+
 export default function AIShortlistPage() {
   const params = useParams();
   const id = params.id as string;
@@ -129,10 +148,13 @@ export default function AIShortlistPage() {
       const parsedScore = Number(dbMatch.score);
       if (dbMatch.breakdown) {
         const bd: any = {};
-        Object.keys(dbMatch.breakdown as any).forEach(k => {
-          bd[k] = (dbMatch.breakdown as any)[k].score;
+        const max: Record<string, number> = {};
+        Object.entries(dbMatch.breakdown as Record<string, { score: number; max: number }>).forEach(([k, v]) => {
+          bd[k] = Math.round(Number(v.score));
+          max[k] = Math.round(Number(v.max));
         });
-        return { total: parsedScore, ...bd };
+        // _max = the recruiter's actual weights; _explanation = why (from the AI matcher)
+        return { total: Math.round(parsedScore), ...bd, _max: max, _explanation: (dbMatch as any).explanation ?? null };
       }
       if (job?.jobType === 'FREELANCE') {
         return { total: parsedScore, skill: Math.round(parsedScore * 0.35), portfolio: Math.round(parsedScore * 0.30), rate: Math.round(parsedScore * 0.15), trackRecord: Math.round(parsedScore * 0.15), availability: Math.round(parsedScore * 0.05) };
@@ -203,6 +225,8 @@ export default function AIShortlistPage() {
   };
 
   const getApplicationStatus = (candidateId: string) => {
+    const real = ((shortlist || []).find((m: any) => m.candidateId === candidateId)?.candidate as any)?.applications?.[0];
+    if (real) return real;
     return apps.find(a => a.candidateId === candidateId);
   };
 
@@ -590,97 +614,51 @@ export default function AIShortlistPage() {
         transformOrigin={{ vertical: 'top', horizontal: 'center' }}
         PaperProps={{ sx: { p: 3, width: 320, borderRadius: 3 } }}
       >
-        {activeBreakdown && (
-          <Stack spacing={2}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>AI Match Score Breakdown</Typography>
-
-            {!isFreelanceFlow ? (
-              <>
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Skills Fit</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.skills}/35</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.skills / 35) * 100} />
+        {activeBreakdown && (() => {
+          const keys = isFreelanceFlow
+            ? ['skill', 'portfolio', 'rate', 'trackRecord', 'availability']
+            : ['skills', 'exp', 'edu', 'domain', 'practical'];
+          const maxes: Record<string, number> = (activeBreakdown as any)._max || DEFAULT_FACTOR_MAX;
+          const expl = (activeBreakdown as any)._explanation as MatchExplanation | null | undefined;
+          return (
+            <Stack spacing={2}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>AI Match Score Breakdown</Typography>
+              {keys.map((k) => {
+                const max = maxes[k] ?? DEFAULT_FACTOR_MAX[k];
+                const value = Number(activeBreakdown[k] ?? 0);
+                return (
+                  <Box key={k}>
+                    <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{FACTOR_LABELS[k]}</Typography>
+                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{value}/{max}</Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={max > 0 ? Math.min((value / max) * 100, 100) : 0}
+                      color={isFreelanceFlow ? 'secondary' : 'primary'}
+                    />
+                  </Box>
+                );
+              })}
+              {expl && (
+                <Box sx={{ pt: 1, borderTop: '1px solid #e2e8f0' }}>
+                  {expl.summary && (
+                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{expl.summary}</Typography>
+                  )}
+                  {(expl.strengths || []).map((t) => (
+                    <Typography key={'s' + t} variant="caption" sx={{ display: 'block', color: 'success.main' }}>+ {t}</Typography>
+                  ))}
+                  {(expl.gaps || []).map((t) => (
+                    <Typography key={'g' + t} variant="caption" sx={{ display: 'block', color: 'warning.main' }}>– {t}</Typography>
+                  ))}
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    {expl.source === 'llm' ? 'Reviewed by AI' : 'Rule-based explanation'} · the AI ranks, you decide
+                  </Typography>
                 </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Experience Level</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.exp}/25</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.exp / 25) * 100} />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Education Match</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.edu}/15</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.edu / 15) * 100} />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Domain Relevance</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.domain}/15</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.domain / 15) * 100} />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Practical Fit</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.practical}/10</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.practical / 10) * 100} />
-                </Box>
-              </>
-            ) : (
-              <>
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Skill Match</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.skill}/35</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.skill / 35) * 100} color="secondary" />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Portfolio Match</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.portfolio}/30</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.portfolio / 30) * 100} color="secondary" />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Rate Fit</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.rate}/15</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.rate / 15) * 100} color="secondary" />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Track Record</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.trackRecord}/15</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.trackRecord / 15) * 100} color="secondary" />
-                </Box>
-
-                <Box>
-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>Availability Fit</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{activeBreakdown.availability}/5</Typography>
-                  </Stack>
-                  <LinearProgress variant="determinate" value={(activeBreakdown.availability / 5) * 100} color="secondary" />
-                </Box>
-              </>
-            )}
-          </Stack>
-        )}
+              )}
+            </Stack>
+          );
+        })()}
       </Popover>
 
       {/* Invite Modal */}

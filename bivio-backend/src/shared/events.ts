@@ -32,6 +32,11 @@ export interface DomainEvents {
   MilestoneFunded: { milestoneId: string };
   MilestoneSubmitted: { milestoneId: string };
   MilestoneRevisionRequested: { milestoneId: string };
+
+  // Inputs to the AI matching engine changed: modules/matching/matching.listeners.ts
+  // queues a rescore for the Python worker (bivio-ai).
+  JobMatchingInputsChanged: { jobId: string };
+  CandidateProfileChanged: { userId: string };
 }
 
 class TypedEventEmitter extends EventEmitter {

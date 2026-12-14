@@ -346,6 +346,17 @@ export interface MatchScore {
   candidateId: string;
   score: string;
   breakdown?: Record<string, { score: number; max: number }> | null;
+  /** Why this score: written by the AI matching engine (bivio-ai). */
+  explanation?: {
+    source: 'rules' | 'llm';
+    summary?: string;
+    strengths?: string[];
+    gaps?: string[];
+    baseScore?: number;
+    semantic?: number | null;
+    lowDataFactors?: string[];
+    llm?: { adjustment: number; model: string; cached: boolean; promptVersion: string } | null;
+  } | null;
   modelVersion?: string | null;
   isCurrent: boolean;
   computedAt: string;

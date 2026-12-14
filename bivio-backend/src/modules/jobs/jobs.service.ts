@@ -144,7 +144,10 @@ export const jobsService = {
       return jobsRepository.findById(jobId);
     }
     // Proceed with update
-    return jobsRepository.updateFields(jobId, jobUpdate as any);
+    const updated = await jobsRepository.updateFields(jobId, jobUpdate as any);
+    // Text, skills or requirements may have changed — rescore if the job is live.
+    events.emit('JobMatchingInputsChanged', { jobId });
+    return updated;
   },
 
   // ── Step 3 — hiring stages (full-time only) ──────────────────────────────
@@ -245,7 +248,10 @@ export const jobsService = {
     if (job.publishedAt && Date.now() - job.publishedAt.getTime() > THIRTY_DAYS_MS) {
       throw new ConflictError('This job was closed more than 30 days ago and cannot be reopened');
     }
-    return jobsRepository.updateStatus(jobId, 'OPEN');
+    const reopened = await jobsRepository.updateStatus(jobId, 'OPEN');
+    // The talent pool may have changed while the job was closed.
+    events.emit('JobMatchingInputsChanged', { jobId });
+    return reopened;
   },
 
   async cancel(userId: string, jobId: string, reason?: string) {
