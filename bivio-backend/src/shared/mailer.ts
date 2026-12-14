@@ -25,6 +25,36 @@ async function getTransporter() {
   return transporter;
 }
 
+export function renderTemplate(
+  template: string,
+  vars: Record<string, string | number | null | undefined>,
+): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    const value = vars[key];
+    return value === null || value === undefined ? '' : String(value);
+  });
+}
+
+export interface SendMailParams {
+  to: string;
+  subject: string;
+  body: string;
+  html?: string;
+}
+
+export async function sendMail({ to, subject, body, html }: SendMailParams): Promise<void> {
+  const transport = await getTransporter();
+  const from = process.env.MAIL_FROM || env.MAIL_FROM || 'no-reply@bivio.example';
+
+  await transport.sendMail({
+    from,
+    to,
+    subject,
+    text: body,
+    ...(html ? { html } : {}),
+  });
+}
+
 export interface TicketReplyEmailParams {
   to: string;
   userName: string;

@@ -4,7 +4,9 @@ import { env } from '../config/env';
 const globalForRedis = globalThis as unknown as { redis?: Redis };
 
 export const redis = globalForRedis.redis ?? new Redis(env.REDIS_URL, {
-  maxRetriesPerRequest: null,
+  maxRetriesPerRequest: 1,
+  enableOfflineQueue: false,
+  connectTimeout: 5000,
   retryStrategy(times) {
     // Retry with delay, maxing out at 5 seconds between retries
     return Math.min(times * 200, 5000);

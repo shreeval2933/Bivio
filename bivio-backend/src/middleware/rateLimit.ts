@@ -12,15 +12,23 @@ interface RateLimitOptions {
 
 export function rateLimit({ windowSeconds, max, keyFn }: RateLimitOptions) {
   return async (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (redis.status !== 'ready') {
+      return next();
+    }
+
     const identity = keyFn ? keyFn(req) : req.ip ?? 'unknown';
     const key = `ratelimit:${req.path}:${identity}`;
 
-    const count = await redis.incr(key);
-    if (count === 1) {
-      await redis.expire(key, windowSeconds);
-    }
-    if (count > max) {
-      return next(new RateLimitError());
+    try {
+      const count = await redis.incr(key);
+      if (count === 1) {
+        await redis.expire(key, windowSeconds);
+      }
+      if (count > max) {
+        return next(new RateLimitError());
+      }
+    } catch {
+      // Fail open if Redis is unavailable so requests do not hang
     }
     next();
   };
