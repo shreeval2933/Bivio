@@ -7,9 +7,10 @@ import {
   assertTransition, PROPOSAL_TRANSITIONS, MILESTONE_TRANSITIONS,
 } from '../../shared/stateMachines';
 import {
-  ConflictError, ForbiddenError, NotFoundError, ValidationError,
+  BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError,
 } from '../../shared/errors';
 import { events } from '../../shared/events';
+import { testHooksEnabled } from '../../shared/testHooks';
 import type {
   SubmitProposalInput, RejectProposalInput, FundMilestoneInput, SubmitMilestoneInput,
   RequestRevisionInput, RaiseDisputeInput, SubmitReviewInput,
@@ -90,7 +91,7 @@ export const freelanceService = {
     const hasLive = await freelanceRepository.hasLiveProposal(jobId, candidate.id);
     if (hasLive) throw new ConflictError('You already have an active proposal for this project');
 
-    return freelanceRepository.createProposal({
+    const proposal = await freelanceRepository.createProposal({
       jobId,
       candidateId: candidate.id,
       bidAmount: input.bidAmount,
@@ -100,6 +101,8 @@ export const freelanceService = {
       coverLetter: input.coverLetter,
       proposedMilestones: input.milestones,
     });
+    events.emit('ProposalSubmitted', { proposalId: proposal.id });
+    return proposal;
   },
 
   async shortlist(userId: string, proposalId: string) {
@@ -109,7 +112,9 @@ export const freelanceService = {
     if (proposal.job.recruiterId !== recruiter.id) throw new ForbiddenError();
 
     assertTransition(PROPOSAL_TRANSITIONS, proposal.status, 'SHORTLISTED', 'proposal');
-    return freelanceRepository.updateProposalStatus(proposalId, 'SHORTLISTED');
+    const updated = await freelanceRepository.updateProposalStatus(proposalId, 'SHORTLISTED');
+    events.emit('ProposalStatusChanged', { proposalId, status: 'SHORTLISTED' });
+    return updated;
   },
 
   async reject(userId: string, proposalId: string, input: RejectProposalInput) {
@@ -120,7 +125,9 @@ export const freelanceService = {
 
     assertTransition(PROPOSAL_TRANSITIONS, proposal.status, 'REJECTED', 'proposal');
     const reasonText = [input.reason, input.note].filter(Boolean).join(' — ') || undefined;
-    return freelanceRepository.updateProposalStatus(proposalId, 'REJECTED', reasonText);
+    const updated = await freelanceRepository.updateProposalStatus(proposalId, 'REJECTED', reasonText);
+    events.emit('ProposalStatusChanged', { proposalId, status: 'REJECTED' });
+    return updated;
   },
 
   async withdraw(userId: string, proposalId: string) {
@@ -213,7 +220,10 @@ export const freelanceService = {
       return { checkoutUrl: order.checkoutUrl, orderId: order.orderId };
     }
 
-    // Mock gateway success fallback:
+    // Mock gateway success fallback — dev/test only.
+    if (!testHooksEnabled()) {
+      throw new BadRequestError('Payments are not configured on this server');
+    }
     const payment = await prisma.payment.create({
       data: {
         payerUserId: userId, amount: milestone.amount, purpose: 'ESCROW_FUNDING',
@@ -228,6 +238,7 @@ export const freelanceService = {
       await freelanceRepository.updateContractStatus(milestone.contractId, 'ACTIVE', { startedAt: new Date() });
     }
 
+    events.emit('MilestoneFunded', { milestoneId });
     return { checkoutUrl: null, orderId: payment.gatewayRef };
   },
 
@@ -240,6 +251,14 @@ export const freelanceService = {
     const session = await paymentGateway.retrieveSession(sessionId);
     if (session.payment_status !== 'paid') {
       throw new ValidationError('Stripe payment was not successful');
+    }
+    // The session must have paid for THIS milestone, not some other one.
+    const matches = paymentGateway.sessionMatches(session as never, {
+      purpose: 'ESCROW_FUNDING', referenceId: milestoneId,
+      amount: Number(milestone.amount) / 83.0, currency: 'USD',
+    });
+    if (!matches) {
+      throw new ValidationError('This payment session is not for this milestone');
     }
 
     // If already funded, don't execute duplicate ledger logic
@@ -261,6 +280,7 @@ export const freelanceService = {
       await freelanceRepository.updateContractStatus(milestone.contractId, 'ACTIVE', { startedAt: new Date() });
     }
 
+    events.emit('MilestoneFunded', { milestoneId });
     return updated;
   },
 
@@ -368,7 +388,9 @@ startxref
       }
     }
 
-    return freelanceRepository.submitMilestoneWork(milestoneId, input.note, localUrls, userId);
+    const submitted = await freelanceRepository.submitMilestoneWork(milestoneId, input.note, localUrls, userId);
+    events.emit('MilestoneSubmitted', { milestoneId });
+    return submitted;
   },
 
   async approve(userId: string, milestoneId: string) {
@@ -407,7 +429,9 @@ startxref
     if (milestone.contract.clientId !== recruiter.id) throw new ForbiddenError();
 
     assertTransition(MILESTONE_TRANSITIONS, milestone.status, 'REVISION_REQUESTED', 'milestone');
-    return freelanceRepository.requestRevision(milestoneId, input.feedback);
+    const revised = await freelanceRepository.requestRevision(milestoneId, input.feedback);
+    events.emit('MilestoneRevisionRequested', { milestoneId });
+    return revised;
   },
 
   async raiseDispute(userId: string, role: string, milestoneId: string, input: RaiseDisputeInput) {

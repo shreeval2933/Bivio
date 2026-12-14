@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import Stripe from 'stripe';
 import { env } from '../config/env';
+import { BadRequestError } from './errors';
+import { testHooksEnabled } from './testHooks';
 
 const stripe = process.env.STRIPE_SECRET_KEY
   ? new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' as any })
@@ -43,13 +45,20 @@ export const paymentGateway = {
             },
             quantity: 1,
           }],
+          // Lets a later verify step prove the session paid for *this* thing
+          // (see sessionMatches) instead of trusting any paid session id.
+          metadata: { purpose: params.purpose, referenceId: params.referenceId ?? '' },
           mode: 'payment',
           success_url: params.successUrl || `${process.env.FRONTEND_URL || 'http://localhost:3000'}/recruiter/verification?session_id={CHECKOUT_SESSION_ID}`,
           cancel_url: params.cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:3000'}/recruiter/verification?cancel=true`,
         });
         return { orderId: session.id, checkoutUrl: session.url };
       } catch (err) {
-        console.error('Stripe Checkout Session creation failed, falling back to mock:', err);
+        // Never fall back to "mock success" when a real gateway is configured:
+        // callers treat checkoutUrl === null as "already paid", so a Stripe
+        // outage would otherwise hand out fees and verifications for free.
+        console.error('Stripe Checkout Session creation failed:', err);
+        throw new BadRequestError('The payment provider is unavailable right now. Please try again in a minute.');
       }
     }
 
@@ -57,11 +66,44 @@ export const paymentGateway = {
     return { orderId, checkoutUrl: null };
   },
 
+  /** True when a real gateway (Stripe) is configured. */
+  isLive(): boolean {
+    return !!stripe;
+  },
+
+  /**
+   * Client-supplied "mock_" session ids are only meaningful when there is no
+   * real gateway and test hooks are allowed (dev/test). With Stripe on, or
+   * in production, they must be treated as unpaid.
+   */
+  acceptsMockSession(sessionId: string): boolean {
+    return sessionId.startsWith('mock_') && !stripe && testHooksEnabled();
+  },
+
   async retrieveSession(sessionId: string) {
     if (!stripe) {
       throw new Error('Stripe is not configured. STRIPE_SECRET_KEY is missing.');
     }
     return stripe.checkout.sessions.retrieve(sessionId);
+  },
+
+  /**
+   * Proves a paid Checkout Session was for this purpose/reference. Sessions
+   * created by this code carry metadata; for older sessions without it we
+   * fall back to requiring at least the expected amount in the expected
+   * currency, so a cheap unrelated session cannot unlock an expensive item.
+   */
+  sessionMatches(
+    session: { metadata?: Record<string, string> | null; amount_total?: number | null; currency?: string | null },
+    expected: { purpose: string; referenceId: string; amount: number; currency: string },
+  ): boolean {
+    const md = session.metadata ?? {};
+    if (md.purpose || md.referenceId) {
+      return md.purpose === expected.purpose && md.referenceId === expected.referenceId;
+    }
+    const expectedMinor = Math.round(expected.amount * 100);
+    return (session.currency ?? '').toLowerCase() === expected.currency.toLowerCase()
+      && (session.amount_total ?? 0) >= expectedMinor;
   },
 
   /**

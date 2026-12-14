@@ -175,7 +175,7 @@ export const adminService = {
     const user = await adminRepository.findUserForReset(targetUserId);
     if (!user) throw new NotFoundError('User');
 
-    const resetToken = signPurposeToken(user.id, 'reset-password');
+    const resetToken = signPurposeToken(user.id, 'reset-password', user.passwordHash);
     await sendMail({
       to: user.email,
       subject: 'Your password has been reset by an administrator',

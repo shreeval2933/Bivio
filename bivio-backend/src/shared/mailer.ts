@@ -3,12 +3,26 @@ import { env } from '../config/env';
 
 // Create nodemailer reusable transporter
 let transporter: nodemailer.Transporter | null = null;
+let warnedMissingCredentials = false;
 
+/**
+ * Credentials come only from the environment (MAIL_FROM + MAIL_PROVIDER_API_KEY,
+ * or SMTP_PASS). Never hardcode a fallback here: this file is committed.
+ * Returns null when mail is not configured, so callers skip sending instead of
+ * crashing a request.
+ */
 async function getTransporter() {
   if (transporter) return transporter;
 
-  const mailUser = process.env.MAIL_FROM || env.MAIL_FROM || 'paladiyashreeval@gmail.com';
-  const mailPass = process.env.MAIL_PROVIDER_API_KEY || process.env.SMTP_PASS || 'pvsdwvueyznsjhaz';
+  const mailUser = process.env.MAIL_FROM || env.MAIL_FROM;
+  const mailPass = process.env.MAIL_PROVIDER_API_KEY || process.env.SMTP_PASS;
+  if (!mailUser || !mailPass) {
+    if (!warnedMissingCredentials) {
+      console.warn('[mailer] MAIL_FROM / MAIL_PROVIDER_API_KEY not set — outgoing email is disabled.');
+      warnedMissingCredentials = true;
+    }
+    return null;
+  }
 
   transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com',
@@ -44,6 +58,7 @@ export interface SendMailParams {
 
 export async function sendMail({ to, subject, body, html }: SendMailParams): Promise<void> {
   const transport = await getTransporter();
+  if (!transport) return; // mail not configured — skip silently (warned once in getTransporter)
   const from = process.env.MAIL_FROM || env.MAIL_FROM || 'no-reply@bivio.example';
 
   await transport.sendMail({
@@ -67,6 +82,7 @@ export interface TicketReplyEmailParams {
 export async function sendTicketReplyEmail(params: TicketReplyEmailParams): Promise<boolean> {
   try {
     const transport = await getTransporter();
+    if (!transport) return false;
 
     const htmlContent = `
       <!DOCTYPE html>

@@ -7,14 +7,17 @@ import { prisma } from '../../shared/prisma';
 import { authRepository } from './auth.repository';
 import { ConflictError, UnauthorizedError, ValidationError, ForbiddenError } from '../../shared/errors';
 import { signAccessToken } from '../../shared/accessTokens';
-import { signPurposeToken, verifyPurposeToken } from '../../shared/purposeTokens';
+import { signPurposeToken, verifyPurposeToken, verifyPurposeTokenClaims, passwordFingerprint } from '../../shared/purposeTokens';
 import { sendMail } from '../../shared/mailer';
+import { testHooksEnabled } from '../../shared/testHooks';
 import type { RegisterInput, LoginInput, ResetPasswordInput } from './auth.schema';
 
 const BCRYPT_ROUNDS = 12;
 
-function signRefreshToken(userId: string) {
-  return jwt.sign({ sub: userId, jti: randomUUID() }, env.JWT_REFRESH_SECRET, {
+/** Refresh tokens carry a fingerprint of the password hash (`pwv`) so a
+ * password change/reset invalidates every session issued before it. */
+function signRefreshToken(userId: string, passwordHash: string) {
+  return jwt.sign({ sub: userId, jti: randomUUID(), pwv: passwordFingerprint(passwordHash) }, env.JWT_REFRESH_SECRET, {
     expiresIn: env.REFRESH_TOKEN_TTL as jwt.SignOptions['expiresIn'],
   });
 }
@@ -99,12 +102,12 @@ export const authService = {
     await authRepository.touchLastLogin(user.id);
 
     const accessToken = signAccessToken(user.id, user.role);
-    const refreshToken = signRefreshToken(user.id);
+    const refreshToken = signRefreshToken(user.id, user.passwordHash);
     return { user: serializeUser(user), accessToken, refreshToken };
   },
 
   async refresh(refreshToken: string) {
-    let payload: { sub: string };
+    let payload: { sub: string; pwv?: string };
     try {
       payload = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as typeof payload;
     } catch {
@@ -112,6 +115,12 @@ export const authService = {
     }
     const user = await authRepository.findUserById(payload.sub);
     if (!user) throw new UnauthorizedError();
+    // Password changed since this session started -> session is revoked.
+    // (Tokens issued before this check existed carry no pwv and stay valid
+    // until they expire naturally.)
+    if (payload.pwv && payload.pwv !== passwordFingerprint(user.passwordHash)) {
+      throw new UnauthorizedError('Session expired, please log in again');
+    }
     return { accessToken: signAccessToken(user.id, user.role) };
   },
 
@@ -142,7 +151,7 @@ export const authService = {
     const user = await authRepository.findUserByEmail(email);
     // Deliberately do not reveal whether the email exists — same response either way.
     if (user) {
-      const resetToken = signPurposeToken(user.id, 'reset-password');
+      const resetToken = signPurposeToken(user.id, 'reset-password', user.passwordHash);
       const resetUrl = `${env.CORS_ORIGIN || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
       await sendMail({
         to: user.email,
@@ -154,8 +163,17 @@ export const authService = {
   },
 
   async resetPassword(input: ResetPasswordInput) {
-    const userId = verifyPurposeToken(input.token, 'reset-password');
+    const { sub: userId, pwv } = verifyPurposeTokenClaims(input.token, 'reset-password');
     if (input.password.length < 8) throw new ValidationError('Password too short');
+    // Single use: the link is bound to the password as it was when the link
+    // was issued. After one successful reset the fingerprint changes and the
+    // same link is rejected.
+    if (pwv) {
+      const current = await authRepository.findUserById(userId);
+      if (!current || passwordFingerprint(current.passwordHash) !== pwv) {
+        throw new UnauthorizedError('This reset link has already been used. Please request a new one.');
+      }
+    }
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
     await authRepository.updatePasswordHash(userId, passwordHash);
     return { ok: true };
@@ -168,9 +186,16 @@ export const authService = {
   },
 
   async googleLogin(input: { credential: string; role?: 'CANDIDATE' | 'RECRUITER' }) {
+    const isMockCredential = input.credential.startsWith('mock_');
     const googleUser = await verifyGoogleToken(input.credential);
 
     let user = await authRepository.findUserByEmail(googleUser.email);
+
+    // A mock credential is self-asserted (anyone can type any email into it),
+    // so it must never open an administrator account, even in development.
+    if (isMockCredential && user?.role === 'ADMIN') {
+      throw new UnauthorizedError('Administrators must sign in with email and password');
+    }
 
     if (!user) {
       if (!input.role) {
@@ -227,7 +252,7 @@ export const authService = {
     await authRepository.touchLastLogin(user.id);
 
     const accessToken = signAccessToken(user.id, user.role);
-    const refreshToken = signRefreshToken(user.id);
+    const refreshToken = signRefreshToken(user.id, user.passwordHash);
 
     return { user: serializeUser(user), accessToken, refreshToken };
   },
@@ -235,6 +260,11 @@ export const authService = {
 
 async function verifyGoogleToken(token: string): Promise<{ email: string; name: string; picture?: string }> {
   if (token.startsWith('mock_')) {
+    // The frontend's Google popup is a dev mock that lets the user type any
+    // email. That is only acceptable outside production.
+    if (!testHooksEnabled()) {
+      throw new UnauthorizedError('Invalid Google credential token');
+    }
     try {
       const jsonStr = Buffer.from(token.replace('mock_', ''), 'base64').toString('utf-8');
       const data = JSON.parse(jsonStr);

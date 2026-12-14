@@ -19,6 +19,19 @@ export interface DomainEvents {
   OfferExtended: { offerId: string; applicationId: string };
   KycSubmitted: { kycSubmissionId: string; recruiterId: string };
   MessageSent: { roomId: string; message: unknown };
+
+  // Emitted so the notification listeners (modules/messaging/notification.listeners.ts)
+  // can tell the other party that something happened.
+  ApplicationSubmitted: { applicationId: string };
+  ApplicationRejected: { applicationId: string };
+  OfferResponded: { offerId: string; accepted: boolean };
+  InvitationResponded: { invitationId: string; accepted: boolean };
+  InterviewChanged: { interviewId: string; action: 'SCHEDULED' | 'RESCHEDULED' | 'CANCELLED' };
+  ProposalSubmitted: { proposalId: string };
+  ProposalStatusChanged: { proposalId: string; status: 'SHORTLISTED' | 'REJECTED' };
+  MilestoneFunded: { milestoneId: string };
+  MilestoneSubmitted: { milestoneId: string };
+  MilestoneRevisionRequested: { milestoneId: string };
 }
 
 class TypedEventEmitter extends EventEmitter {

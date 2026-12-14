@@ -18,7 +18,8 @@ const SETTINGS: Array<{
   section: 'FEES' | 'THRESHOLDS' | 'FLAGS' | 'POLICY';
 }> = [
   // Fees
-  { key: 'RECRUITER_POSTING_FEE', label: 'Recruiter one-time posting fee', value: '2500',
+  // JOB_POSTING_FEE is the key the fee checks and the admin Settings page use.
+  { key: 'JOB_POSTING_FEE', label: 'Recruiter one-time posting fee', value: '2500',
     description: 'One-time fee charged once per recruiter account before their first job can be published (OQ-1).',
     type: 'DECIMAL', section: 'FEES' },
   { key: 'CANDIDATE_PROFILE_FEE', label: 'Candidate full-time profile fee', value: '499',
@@ -67,9 +68,34 @@ const SKILLS = [
   ['Redis', 'Database'], ['Docker', 'DevOps'], ['Python', 'Language'],
   ['Figma', 'Design'], ['GraphQL', 'Backend'], ['AWS', 'DevOps'],
   ['Kubernetes', 'DevOps'], ['MongoDB', 'Database'], ['Vue.js', 'Frontend'],
+  ['Java', 'Language'], ['Go', 'Language'], ['SQL', 'Database'],
+  ['Express.js', 'Backend'], ['Spring Boot', 'Backend'], ['Kafka', 'Backend'],
+  ['React Native', 'Mobile'], ['Flutter', 'Mobile'], ['Tailwind CSS', 'Frontend'],
+  ['Terraform', 'DevOps'], ['CI/CD', 'DevOps'], ['Linux', 'DevOps'],
+  ['Power BI', 'Data'], ['Tableau', 'Data'], ['Pandas', 'Data'], ['Machine Learning', 'Data'],
+  ['UI/UX Design', 'Design'], ['Adobe Illustrator', 'Design'], ['Webflow', 'Design'],
+  ['Jest', 'Testing'], ['Playwright', 'Testing'],
 ] as const;
 
 async function main() {
+  // Earlier seeds wrote the posting fee under RECRUITER_POSTING_FEE, which no
+  // code reads (editing it in admin Settings did nothing). Carry its value
+  // over if the real key is missing, then remove the dead row.
+  const legacyFee = await prisma.platformSetting.findUnique({ where: { key: 'RECRUITER_POSTING_FEE' } });
+  if (legacyFee) {
+    const current = await prisma.platformSetting.findUnique({ where: { key: 'JOB_POSTING_FEE' } });
+    if (!current) {
+      await prisma.platformSetting.create({
+        data: {
+          key: 'JOB_POSTING_FEE', label: legacyFee.label, value: legacyFee.value,
+          description: legacyFee.description, type: legacyFee.type, section: legacyFee.section,
+        },
+      });
+    }
+    await prisma.platformSetting.delete({ where: { key: 'RECRUITER_POSTING_FEE' } });
+    console.log('Migrated legacy RECRUITER_POSTING_FEE setting to JOB_POSTING_FEE.');
+  }
+
   console.log('Seeding platform settings...');
   for (const s of SETTINGS) {
     await prisma.platformSetting.upsert({

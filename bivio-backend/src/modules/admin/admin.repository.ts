@@ -71,17 +71,34 @@ export const adminRepository = {
       });
 
       if (params.amountToFreelancer > 0) {
+        // Same commission as a normal milestone release: the contract's frozen
+        // platformFeePercent applies to whatever share the freelancer is
+        // awarded. The dispute row keeps the gross split (it must sum to the
+        // escrow amount); the wallet receives the net.
+        const contract = await tx.contract.findUniqueOrThrow({
+          where: { id: params.contractId }, select: { platformFeePercent: true },
+        });
+        const gross = new Prisma.Decimal(params.amountToFreelancer);
+        const fee = gross.mul(contract.platformFeePercent).div(100).toDecimalPlaces(2);
+        const net = gross.sub(fee);
+
+        if (fee.gt(0)) {
+          await tx.platformFee.create({
+            data: { contractId: params.contractId, feeType: 'FREELANCE_COMMISSION', amount: fee, percentage: contract.platformFeePercent },
+          });
+        }
+
         const [wallet] = await tx.$queryRaw<Array<{ id: string; available_balance: Prisma.Decimal }>>`
           SELECT * FROM wallets WHERE user_id = ${params.freelancerUserId}::uuid FOR UPDATE
         `;
         if (wallet) {
-          const newBalance = new Prisma.Decimal(wallet.available_balance).add(params.amountToFreelancer);
+          const newBalance = new Prisma.Decimal(wallet.available_balance).add(net);
           await tx.wallet.update({ where: { id: wallet.id }, data: { availableBalance: newBalance } });
           await tx.transaction.create({
             data: {
-              walletId: wallet.id, direction: 'CREDIT', amount: params.amountToFreelancer, balanceAfter: newBalance,
+              walletId: wallet.id, direction: 'CREDIT', amount: net, balanceAfter: newBalance,
               referenceType: 'DISPUTE', referenceId: params.disputeId,
-              description: 'Dispute resolution — partial or full milestone credit',
+              description: `Dispute resolution — ₹${gross.toFixed(2)} awarded, less ${contract.platformFeePercent.toString()}% platform fee`,
             },
           });
         }
@@ -100,8 +117,24 @@ export const adminRepository = {
         data: { status: escrowStatus, releasedAt: escrowStatus === 'RELEASED' ? new Date() : undefined },
       });
       await tx.milestone.update({ where: { id: params.milestoneId }, data: { status: milestoneStatus } });
-      // Dispute is a detour, not an ending — the contract returns to ACTIVE.
-      await tx.contract.update({ where: { id: params.contractId }, data: { status: 'ACTIVE' } });
+
+      // Dispute is a detour, not an ending — the contract returns to ACTIVE,
+      // unless that was the last open milestone, in which case it completes
+      // exactly like a normal final release (approveAndRelease).
+      const remaining = await tx.milestone.count({
+        where: { contractId: params.contractId, status: { not: 'PAID' } },
+      });
+      if (remaining === 0) {
+        const contract = await tx.contract.update({
+          where: { id: params.contractId }, data: { status: 'COMPLETED', endedAt: new Date() },
+        });
+        await tx.freelancePortfolio.updateMany({
+          where: { candidateId: contract.freelancerId },
+          data: { totalContracts: { increment: 1 } },
+        });
+      } else {
+        await tx.contract.update({ where: { id: params.contractId }, data: { status: 'ACTIVE' } });
+      }
 
       return dispute;
     });

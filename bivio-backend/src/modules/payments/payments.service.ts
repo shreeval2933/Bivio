@@ -3,6 +3,7 @@ import { paymentsRepository } from './payments.repository';
 import { assertTransition, PAYOUT_TRANSITIONS } from '../../shared/stateMachines';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import type { RequestPayoutInput, PaymentWebhookInput } from './payments.schema';
+import { testHooksEnabled } from '../../shared/testHooks';
 
 async function getSettingNumber(key: string, fallback: number): Promise<number> {
   const setting = await prisma.platformSetting.findUnique({ where: { key } });
@@ -18,6 +19,8 @@ async function getSettingNumber(key: string, fallback: number): Promise<number> 
  * failure) stays exactly the same either way.
  */
 function mockGatewayWillSucceed(input: RequestPayoutInput): boolean {
+  // The flag is a test hook: ignored entirely outside dev/test.
+  if (!testHooksEnabled()) return true;
   return input.mockFail !== true;
 }
 

@@ -161,6 +161,7 @@ export const hiringService = {
       movedByUserId: userId,
     });
 
+    events.emit('ApplicationSubmitted', { applicationId: application.id });
     return application;
   },
 
@@ -218,7 +219,9 @@ export const hiringService = {
       const application = await hiringRepository.findApplicationById(id);
       if (application && application.job.recruiterId === recruiter.id) owned.push(id);
     }
-    return hiringRepository.bulkReject(owned);
+    const result = await hiringRepository.bulkReject(owned);
+    for (const applicationId of owned) events.emit('ApplicationRejected', { applicationId });
+    return result;
   },
 
   async reject(userId: string, applicationId: string, input: RejectApplicationInput) {
@@ -229,7 +232,9 @@ export const hiringService = {
 
     assertTransition(APPLICATION_TRANSITIONS, application.status, 'REJECTED', 'application');
     const reasonText = [input.reason, input.note].filter(Boolean).join(' — ') || undefined;
-    return hiringRepository.updateApplicationStatus(applicationId, 'REJECTED', reasonText);
+    const updated = await hiringRepository.updateApplicationStatus(applicationId, 'REJECTED', reasonText);
+    events.emit('ApplicationRejected', { applicationId });
+    return updated;
   },
 
   // ══════════════════════════════════ INVITATIONS ═══════════════════════
@@ -266,6 +271,12 @@ export const hiringService = {
       throw new ConflictError('An active pending invitation has already been sent to this candidate');
     }
 
+    // Inviting someone who is already in this job's pipeline would create a
+    // second, duplicate application if they accepted.
+    if (await hiringRepository.hasLiveApplication(jobId, input.candidateId)) {
+      throw new ConflictError('This candidate has already applied to this job');
+    }
+
     const expiryDays = await getSettingNumber('INVITATION_EXPIRY_DAYS', 7);
     const expiresAt = input.expiresAt
       ? new Date(input.expiresAt)
@@ -288,11 +299,14 @@ export const hiringService = {
 
     if (!input.accept) {
       assertTransition(INVITE_TRANSITIONS, invitation.status, 'DECLINED', 'invitation');
-      return hiringRepository.updateInvitationStatus(invitationId, 'DECLINED');
+      const declined = await hiringRepository.updateInvitationStatus(invitationId, 'DECLINED');
+      events.emit('InvitationResponded', { invitationId, accepted: false });
+      return declined;
     }
 
     assertTransition(INVITE_TRANSITIONS, invitation.status, 'ACCEPTED', 'invitation');
     const updated = await hiringRepository.updateInvitationStatus(invitationId, 'ACCEPTED');
+    events.emit('InvitationResponded', { invitationId, accepted: true });
 
     // Full-time: acceptance creates the application directly, source=INVITED.
     // Freelance: acceptance does NOT auto-create a proposal — it's an on-ramp
@@ -306,7 +320,7 @@ export const hiringService = {
       const matchScore = await hiringRepository.findCurrentMatchScore(invitation.jobId, candidate.id);
       const resumeId = (await hiringRepository.findPrimaryResume(candidate.id))?.id ?? null;
 
-      await hiringRepository.createApplication({
+      const invitedApplication = await hiringRepository.createApplication({
         jobId: invitation.jobId,
         candidateId: candidate.id,
         resumeId,
@@ -315,6 +329,7 @@ export const hiringService = {
         source: 'INVITED',
         movedByUserId: userId,
       });
+      events.emit('ApplicationSubmitted', { applicationId: invitedApplication.id });
     }
 
     return updated;
@@ -391,6 +406,7 @@ export const hiringService = {
       await hiringRepository.updateOfferStatus(offerId, 'REJECTED', input.rejectionReason);
       assertTransition(APPLICATION_TRANSITIONS, offer.application.status, 'REJECTED', 'application');
       await hiringRepository.updateApplicationStatus(offer.applicationId, 'REJECTED');
+      events.emit('OfferResponded', { offerId, accepted: false });
       return { ok: true, status: 'REJECTED' as const };
     }
 
@@ -398,6 +414,7 @@ export const hiringService = {
     await hiringRepository.updateOfferStatus(offerId, 'ACCEPTED');
     assertTransition(APPLICATION_TRANSITIONS, offer.application.status, 'HIRED', 'application');
     await hiringRepository.updateApplicationStatus(offer.applicationId, 'HIRED');
+    events.emit('OfferResponded', { offerId, accepted: true });
 
     // Auto-close the job if this hire fills the last vacancy.
     const job = await prisma.job.findUnique({ where: { id: offer.application.jobId } });
@@ -542,6 +559,7 @@ export const hiringService = {
     });
 
     sendInterviewEmail(interview.id, 'SCHEDULED').catch(() => {});
+    events.emit('InterviewChanged', { interviewId: interview.id, action: 'SCHEDULED' });
     return interview;
   },
 
@@ -558,6 +576,7 @@ export const hiringService = {
     assertTransition(INTERVIEW_TRANSITIONS, 'RESCHEDULED', 'SCHEDULED', 'interview');
     const updated = await hiringRepository.rescheduleInterview(interviewId, new Date(input.scheduledAt), input.rescheduleReason);
     sendInterviewEmail(updated.id, 'RESCHEDULED').catch(() => {});
+    events.emit('InterviewChanged', { interviewId: updated.id, action: 'RESCHEDULED' });
     return updated;
   },
 
@@ -580,6 +599,7 @@ export const hiringService = {
     assertTransition(INTERVIEW_TRANSITIONS, interview.status, 'CANCELLED', 'interview');
     const updated = await hiringRepository.updateInterviewStatus(interviewId, 'CANCELLED');
     sendInterviewEmail(updated.id, 'CANCELLED').catch(() => {});
+    events.emit('InterviewChanged', { interviewId: updated.id, action: 'CANCELLED' });
     return updated;
   },
 

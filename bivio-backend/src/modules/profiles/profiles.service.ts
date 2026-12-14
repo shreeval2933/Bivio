@@ -2,7 +2,8 @@ import { prisma } from '../../shared/prisma';
 import { profilesRepository } from './profiles.repository';
 import { paymentGateway } from '../../shared/paymentGateway';
 import { assertTransition, KYC_TRANSITIONS } from '../../shared/stateMachines';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors';
+import { testHooksEnabled } from '../../shared/testHooks';
 import type {
   UpdateCandidateProfileInput, UploadResumeInput, SaveSkillsInput, SaveWorkExperienceInput,
   SaveEducationInput, SaveCertificationsInput, SaveLanguagesInput, SavePortfolioInput,
@@ -236,6 +237,10 @@ export const profilesService = {
       return { paymentMethodVerified: false, checkoutUrl: orderResult.checkoutUrl };
     }
 
+    // No real gateway configured: auto-verify only in dev/test.
+    if (!testHooksEnabled()) {
+      throw new BadRequestError('Payments are not configured on this server');
+    }
     await profilesRepository.markPaymentMethodVerified(recruiter.id);
     return { paymentMethodVerified: true, alreadyVerified: false };
   },
@@ -246,13 +251,19 @@ export const profilesService = {
       return { paymentMethodVerified: true, alreadyVerified: true };
     }
 
-    if (sessionId.startsWith('mock_')) {
+    if (paymentGateway.acceptsMockSession(sessionId)) {
       await profilesRepository.markPaymentMethodVerified(recruiter.id);
       return { paymentMethodVerified: true, alreadyVerified: false };
     }
+    if (sessionId.startsWith('mock_')) {
+      throw new BadRequestError('Payment checkout session is not completed or unpaid');
+    }
 
     const session = await paymentGateway.retrieveSession(sessionId);
-    if (session.payment_status === 'paid') {
+    const matches = paymentGateway.sessionMatches(session as never, {
+      purpose: 'PAYMENT_METHOD_VERIFICATION', referenceId: recruiter.id, amount: 1, currency: 'USD',
+    });
+    if (session.payment_status === 'paid' && matches) {
       await profilesRepository.markPaymentMethodVerified(recruiter.id);
       return { paymentMethodVerified: true, alreadyVerified: false };
     }

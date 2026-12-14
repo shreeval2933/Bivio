@@ -4,6 +4,7 @@ import { authorize } from '../../middleware/authorize';
 import { validate } from '../../middleware/validate';
 import { prisma } from '../../shared/prisma';
 import { paymentGateway } from '../../shared/paymentGateway';
+import { testHooksEnabled } from '../../shared/testHooks';
 import { profilesController } from './profiles.controller';
 import {
   updateCandidateProfileSchema, uploadResumeSchema, saveSkillsSchema,
@@ -178,6 +179,9 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
       return res.json({ postingFeePaid: true, alreadyPaid: true });
     }
 
+    // JOB_POSTING_FEE is the key the admin Settings page edits. The fee is
+    // recorded in INR (the platform currency) in payments/platform_fees; only
+    // the Stripe charge itself is made in USD.
     const setting = await prisma.platformSetting.findUnique({ where: { key: 'JOB_POSTING_FEE' } });
     const inrAmount = Number(setting?.value) || 2500;
     const usdAmount = Number((inrAmount / 83).toFixed(2));
@@ -185,9 +189,13 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
     const { sessionId, jobId } = req.body;
 
     if (sessionId) {
-      // Check if this payment session was already processed to make it idempotent
+      // Idempotent re-confirm of a session this same user already paid for.
+      // A session paid by someone else (or for something else) never counts.
       const existingPayment = await prisma.payment.findUnique({ where: { gatewayRef: sessionId } });
       if (existingPayment) {
+        if (existingPayment.payerUserId !== req.user!.id || existingPayment.purpose !== 'JOB_POSTING_FEE' || existingPayment.status !== 'SUCCESS') {
+          return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'This payment session does not belong to your posting fee' });
+        }
         if (!recruiter.postingFeePaid) {
           await prisma.recruiterProfile.update({
             where: { id: recruiter.id },
@@ -197,12 +205,16 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
         return res.json({ postingFeePaid: true, alreadyPaid: true });
       }
 
-      if (sessionId.startsWith('mock_')) {
+      if (sessionId.startsWith('mock_') && !paymentGateway.acceptsMockSession(sessionId)) {
+        return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'Payment was not completed' });
+      }
+
+      if (paymentGateway.acceptsMockSession(sessionId)) {
         await prisma.$transaction(async (tx) => {
           const payment = await tx.payment.create({
             data: {
               payerUserId: req.user!.id,
-              amount: usdAmount,
+              amount: inrAmount,
               purpose: 'JOB_POSTING_FEE',
               status: 'SUCCESS',
               gateway: 'mock',
@@ -215,20 +227,23 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
             data: { postingFeePaid: true, postingFeePaidAt: new Date() },
           });
           await tx.platformFee.create({
-            data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: usdAmount },
+            data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: inrAmount },
           });
         });
         return res.json({ postingFeePaid: true, alreadyPaid: false });
       }
 
-      // Verify real Stripe Checkout Session
+      // Verify real Stripe Checkout Session — paid, and paid for THIS fee by THIS recruiter
       const session = await paymentGateway.retrieveSession(sessionId);
-      if (session.payment_status === 'paid') {
+      const matches = paymentGateway.sessionMatches(session as never, {
+        purpose: 'JOB_POSTING_FEE', referenceId: recruiter.id, amount: usdAmount, currency: 'USD',
+      });
+      if (session.payment_status === 'paid' && matches) {
         await prisma.$transaction(async (tx) => {
           const payment = await tx.payment.create({
             data: {
               payerUserId: req.user!.id,
-              amount: usdAmount,
+              amount: inrAmount,
               purpose: 'JOB_POSTING_FEE',
               status: 'SUCCESS',
               gateway: 'stripe',
@@ -241,7 +256,7 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
             data: { postingFeePaid: true, postingFeePaidAt: new Date() },
           });
           await tx.platformFee.create({
-            data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: usdAmount },
+            data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: inrAmount },
           });
         });
         return res.json({ postingFeePaid: true, alreadyPaid: false });
@@ -274,12 +289,15 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
       return res.json({ postingFeePaid: false, checkoutUrl: orderResult.checkoutUrl });
     }
 
-    // Fallback if Stripe is disabled
+    // No real gateway configured: auto-succeed only in dev/test.
+    if (!testHooksEnabled()) {
+      return res.status(503).json({ error: 'PAYMENTS_UNAVAILABLE', message: 'Payments are not configured on this server' });
+    }
     await prisma.$transaction(async (tx) => {
       const payment = await tx.payment.create({
         data: {
           payerUserId: req.user!.id,
-          amount: usdAmount,
+          amount: inrAmount,
           purpose: 'JOB_POSTING_FEE',
           status: 'SUCCESS',
           gateway: 'mock',
@@ -292,7 +310,7 @@ router.post('/recruiters/me/posting-fee/confirm', authorize('RECRUITER'), async 
         data: { postingFeePaid: true, postingFeePaidAt: new Date() },
       });
       await tx.platformFee.create({
-        data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: usdAmount },
+        data: { paymentId: payment.id, feeType: 'JOB_POSTING', amount: inrAmount },
       });
     });
 
@@ -310,77 +328,68 @@ router.post('/candidates/me/profile-fee/confirm', authorize('CANDIDATE'), async 
 
     const { sessionId, jobId } = req.body;
 
+    // Fee is recorded in INR (platform currency); only the Stripe charge is USD.
     const setting = await prisma.platformSetting.findUnique({ where: { key: 'CANDIDATE_PROFILE_FEE' } });
     const inrAmount = Number(setting?.value) || 499;
-    const amount = Number((inrAmount / 83).toFixed(2));
-    const currency = 'USD';
+    const chargeAmount = Number((inrAmount / 83).toFixed(2));
+    const chargeCurrency = 'USD';
+
+    const recordFeePaid = (gateway: string, gatewayRef: string) =>
+      prisma.$transaction(async (tx) => {
+        const payment = await tx.payment.create({
+          data: {
+            payerUserId: req.user!.id,
+            amount: inrAmount,
+            currency: 'INR',
+            purpose: 'CANDIDATE_PROFILE_FEE',
+            status: 'SUCCESS',
+            gateway,
+            gatewayRef,
+            paidAt: new Date(),
+          },
+        });
+        await tx.candidateProfile.update({
+          where: { id: candidate.id },
+          data: { fullTimeFeePaid: true },
+        });
+        await tx.platformFee.create({
+          data: { paymentId: payment.id, feeType: 'CANDIDATE_REGISTRATION', amount: inrAmount },
+        });
+      });
 
     if (sessionId) {
-      // Check if this payment session was already processed to make it idempotent
+      // Idempotent re-confirm of a session this same user already paid for.
+      // A session paid by someone else (or for something else) never counts.
       const existingPayment = await prisma.payment.findUnique({ where: { gatewayRef: sessionId } });
       if (existingPayment) {
-        if (!candidate.fullTimeFeePaid) {
-          await prisma.candidateProfile.update({
-            where: { id: candidate.id },
-            data: { fullTimeFeePaid: true },
-          });
+        if (existingPayment.payerUserId !== req.user!.id || existingPayment.purpose !== 'CANDIDATE_PROFILE_FEE' || existingPayment.status !== 'SUCCESS') {
+          return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'This payment session does not belong to your profile fee' });
         }
+        await prisma.candidateProfile.update({
+          where: { id: candidate.id },
+          data: { fullTimeFeePaid: true },
+        });
         return res.json({ fullTimeFeePaid: true, alreadyPaid: true });
       }
 
-      if (sessionId.startsWith('mock_')) {
-        await prisma.$transaction(async (tx) => {
-          const payment = await tx.payment.create({
-            data: {
-              payerUserId: req.user!.id,
-              amount,
-              currency,
-              purpose: 'CANDIDATE_PROFILE_FEE',
-              status: 'SUCCESS',
-              gateway: 'mock',
-              gatewayRef: sessionId,
-              paidAt: new Date(),
-            },
-          });
-          await tx.candidateProfile.update({
-            where: { id: candidate.id },
-            data: { fullTimeFeePaid: true },
-          });
-          await tx.platformFee.create({
-            data: { paymentId: payment.id, feeType: 'CANDIDATE_REGISTRATION', amount },
-          });
-        });
+      if (paymentGateway.acceptsMockSession(sessionId)) {
+        await recordFeePaid('mock', sessionId);
         return res.json({ fullTimeFeePaid: true, alreadyPaid: false });
+      }
+      if (sessionId.startsWith('mock_')) {
+        return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'Payment was not completed' });
       }
 
-      // Verify real Stripe Checkout Session
+      // Verify real Stripe Checkout Session — paid, and paid for THIS fee by THIS candidate
       const session = await paymentGateway.retrieveSession(sessionId);
-      if (session.payment_status === 'paid') {
-        await prisma.$transaction(async (tx) => {
-          const payment = await tx.payment.create({
-            data: {
-              payerUserId: req.user!.id,
-              amount,
-              currency,
-              purpose: 'CANDIDATE_PROFILE_FEE',
-              status: 'SUCCESS',
-              gateway: 'stripe',
-              gatewayRef: sessionId,
-              paidAt: new Date(),
-            },
-          });
-          await tx.candidateProfile.update({
-            where: { id: candidate.id },
-            data: { fullTimeFeePaid: true },
-          });
-          await tx.platformFee.create({
-            data: { paymentId: payment.id, feeType: 'CANDIDATE_REGISTRATION', amount },
-          });
-        });
+      const matches = paymentGateway.sessionMatches(session as never, {
+        purpose: 'CANDIDATE_PROFILE_FEE', referenceId: candidate.id, amount: chargeAmount, currency: chargeCurrency,
+      });
+      if (session.payment_status === 'paid' && matches) {
+        await recordFeePaid('stripe', sessionId);
         return res.json({ fullTimeFeePaid: true, alreadyPaid: false });
-      } else {
-        return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'Stripe payment was not successful' });
       }
+      return res.status(400).json({ error: 'PAYMENT_FAILED', message: 'Stripe payment was not successful' });
     }
 
     // Initiate Stripe Checkout session (or mock)
@@ -394,8 +403,8 @@ router.post('/candidates/me/profile-fee/confirm', authorize('CANDIDATE'), async 
     const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
 
     const orderResult = await paymentGateway.createOrder({
-      amount,
-      currency,
+      amount: chargeAmount,
+      currency: chargeCurrency,
       purpose: 'CANDIDATE_PROFILE_FEE',
       referenceId: candidate.id,
       email: user?.email || undefined,
@@ -407,29 +416,11 @@ router.post('/candidates/me/profile-fee/confirm', authorize('CANDIDATE'), async 
       return res.json({ fullTimeFeePaid: false, checkoutUrl: orderResult.checkoutUrl });
     }
 
-    // Fallback if Stripe is disabled
-    await prisma.$transaction(async (tx) => {
-      const payment = await tx.payment.create({
-        data: {
-          payerUserId: req.user!.id,
-          amount,
-          currency,
-          purpose: 'CANDIDATE_PROFILE_FEE',
-          status: 'SUCCESS',
-          gateway: 'mock',
-          gatewayRef: orderResult.orderId,
-          paidAt: new Date(),
-        },
-      });
-      await tx.candidateProfile.update({
-        where: { id: candidate.id },
-        data: { fullTimeFeePaid: true },
-      });
-      await tx.platformFee.create({
-        data: { paymentId: payment.id, feeType: 'CANDIDATE_REGISTRATION', amount },
-      });
-    });
-
+    // No real gateway configured: auto-succeed only in dev/test.
+    if (!testHooksEnabled()) {
+      return res.status(503).json({ error: 'PAYMENTS_UNAVAILABLE', message: 'Payments are not configured on this server' });
+    }
+    await recordFeePaid('mock', orderResult.orderId);
     return res.json({ fullTimeFeePaid: true, alreadyPaid: false });
   } catch (err) { next(err); }
 });
