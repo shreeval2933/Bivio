@@ -56,6 +56,7 @@ import {
   useMarkAllReadMutation,
 } from '@/store/api/notificationsApi';
 import { useAppDispatch } from '@/hooks/useAppDispatch';
+import { useRealtimeNotifications } from '@/hooks/useSocket';
 import { logout } from '@/store/slices/authSlice';
 
 const DRAWER_WIDTH = 280;
@@ -77,8 +78,10 @@ export default function RecruiterLayout({ children }: { children: React.ReactNod
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   // Notifications Integration
+  // Pushed over the socket when one arrives; polling is only the fallback.
+  const notificationsLive = useRealtimeNotifications();
   const { data: dbNotifications = [] } = useGetNotificationsQuery(undefined, {
-    pollingInterval: 5000, // Poll every 5s for real-time notifications
+    pollingInterval: notificationsLive ? 60000 : 5000,
   });
 
   const [markNotificationRead] = useMarkNotificationReadMutation();

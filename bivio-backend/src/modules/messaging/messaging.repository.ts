@@ -1,5 +1,8 @@
 import { prisma } from '../../shared/prisma';
 
+/** What chat participants may see about each other: no email, phone or password hash. */
+const PUBLIC_USER = { id: true, fullName: true, role: true, profileImage: true } as const;
+
 export const messagingRepository = {
   // ── Notifications ─────────────────────────────────────────────────────
   findNotifications(userId: string) {
@@ -28,7 +31,7 @@ export const messagingRepository = {
     return prisma.chatRoom.findMany({
       where: { participants: { some: { userId } } },
       include: {
-        participants: { include: { user: true } },
+        participants: { include: { user: { select: PUBLIC_USER } } },
         contract: { include: { job: true } },
         application: { include: { job: true } },
         messages: { orderBy: { sentAt: 'desc' }, take: 1 },
@@ -40,7 +43,7 @@ export const messagingRepository = {
   findRoomById(id: string) {
     return prisma.chatRoom.findUnique({
       where: { id },
-      include: { participants: { include: { user: true } } },
+      include: { participants: { include: { user: { select: PUBLIC_USER } } } },
     });
   },
 
@@ -70,7 +73,7 @@ export const messagingRepository = {
   async findMessages(roomId: string, cursor?: string, limit = 50) {
     return prisma.message.findMany({
       where: { roomId, deletedAt: null },
-      include: { sender: true },
+      include: { sender: { select: PUBLIC_USER } },
       orderBy: { sentAt: 'desc' },
       take: limit,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -81,7 +84,7 @@ export const messagingRepository = {
     return prisma.$transaction(async (tx) => {
       const message = await tx.message.create({
         data: { roomId, senderId, body, isSystem: false },
-        include: { sender: true },
+        include: { sender: { select: PUBLIC_USER } },
       });
       for (const url of attachmentUrls) {
         await tx.attachment.create({

@@ -54,7 +54,7 @@ export default function CandidateNotificationsPage() {
   // API Queries & Mutations
   const { data: dbNotifications = [], isLoading: notificationsLoading } = useGetNotificationsQuery(undefined, {
     skip: !mounted,
-    pollingInterval: 5000, // Poll every 5s for real-time notifications
+    pollingInterval: 60000, // live updates come from the layout's socket subscription
   });
 
   const [markNotificationRead] = useMarkNotificationReadMutation();

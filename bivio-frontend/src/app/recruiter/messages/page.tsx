@@ -27,7 +27,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 import { useDispatch } from 'react-redux';
 import { useAppSelector } from '@/hooks/useAppSelector';
-import { useSocket } from '@/hooks/useSocket';
+import { useSocket, useSocketConnected } from '@/hooks/useSocket';
 import { showNotification } from '@/store/slices/notificationSlice';
 import {
   notificationsApi,
@@ -67,19 +67,20 @@ export default function RecruiterMessagesPage() {
   const [inputText, setInputText] = useState('');
 
   // API Queries & Mutations
+  const socket = useSocket();
+  const live = useSocketConnected(socket);
   const { data: dbRooms = [], isLoading: roomsLoading } = useGetChatRoomsQuery(undefined, { 
     skip: !mounted,
-    pollingInterval: 4000, // Fallback poll every 4 seconds to auto-update rooms
+    pollingInterval: live ? 30000 : 4000, // socket pushes updates; poll only as a fallback
   });
   const { data: dbMessages = [], isLoading: messagesLoading } = useGetChatMessagesQuery(activeRoomId ?? '', {
     skip: !activeRoomId || !mounted,
-    pollingInterval: 2500, // Fallback poll every 2.5 seconds to auto-update chat messages
+    pollingInterval: live ? 30000 : 2500, // socket pushes updates; poll only as a fallback
   });
 
   const [sendChatMessage, { isLoading: isSending }] = useSendChatMessageMutation();
   const [markRoomRead] = useMarkRoomReadMutation();
 
-  const socket = useSocket();
 
   // Scroll to bottom ref
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -102,25 +103,31 @@ export default function RecruiterMessagesPage() {
     }
   }, [activeRoomId, markRoomRead]);
 
-  // Handle Socket message:new
+  // Live updates: the server sends message:new for every room this user is in
+  // (no room to join, so nothing to redo after a reconnect). Refetch that
+  // room's messages and the room list (last message, unread counts).
   useEffect(() => {
-    if (!socket || !activeRoomId) return;
+    if (!socket) return;
 
-    socket.emit('room:join', activeRoomId);
-
-    const handleNewMessage = (msg: any) => {
+    const handleNewMessage = (msg: { roomId?: string } | undefined) => {
       dispatch(
         notificationsApi.util.invalidateTags([
-          { type: 'Chat', id: activeRoomId },
+          ...(msg?.roomId ? [{ type: 'Chat' as const, id: msg.roomId }] : []),
           { type: 'Chat', id: 'ROOMS' },
         ])
       );
     };
+    // Catch up on anything sent while the connection was down
+    const handleReconnect = () => {
+      dispatch(notificationsApi.util.invalidateTags([{ type: 'Chat', id: 'ROOMS' }, ...(activeRoomId ? [{ type: 'Chat' as const, id: activeRoomId }] : [])]));
+    };
 
     socket.on('message:new', handleNewMessage);
+    socket.on('connect', handleReconnect);
 
     return () => {
       socket.off('message:new', handleNewMessage);
+      socket.off('connect', handleReconnect);
     };
   }, [socket, activeRoomId, dispatch]);
 

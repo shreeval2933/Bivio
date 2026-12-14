@@ -58,6 +58,7 @@ import {
   useMarkAllReadMutation,
 } from '@/store/api/notificationsApi';
 import { useAppDispatch } from '@/hooks/useAppDispatch';
+import { useRealtimeNotifications } from '@/hooks/useSocket';
 import { useAppSelector } from '@/hooks/useAppSelector';
 import { logout } from '@/store/slices/authSlice';
 
@@ -100,8 +101,10 @@ export default function CandidateLayout({ children }: { children: React.ReactNod
   const isActive = (href: string) => pathname === href || pathname?.startsWith(href + '/');
 
   // Notifications Integration
+  // Pushed over the socket when one arrives; polling is only the fallback.
+  const notificationsLive = useRealtimeNotifications();
   const { data: dbNotifications = [] } = useGetNotificationsQuery(undefined, {
-    pollingInterval: 5000, // Poll every 5s for real-time notifications
+    pollingInterval: notificationsLive ? 60000 : 5000,
   });
 
   const [markNotificationRead] = useMarkNotificationReadMutation();

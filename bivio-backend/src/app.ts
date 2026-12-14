@@ -23,6 +23,10 @@ import { supportRoutes, adminSupportRoutes } from './modules/support/support.rou
 
 export const app = express();
 
+// Safety net: a password hash must never leave the server, whichever query
+// included a full User row. Applies to every res.json().
+app.set('json replacer', (key: string, value: unknown) => (key === 'passwordHash' ? undefined : value));
+
 app.use(helmet());
 app.use(
   cors({

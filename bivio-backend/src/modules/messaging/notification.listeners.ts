@@ -27,6 +27,7 @@ async function notify(userIds: Array<string | null | undefined>, n: NotifyInput)
       userId, type: n.type, title: n.title, body: n.body, actionUrl: n.actionUrl, priority: n.priority ?? 'MEDIUM',
     })),
   });
+  events.emit('NotificationsCreated', { userIds: ids });
 }
 
 function on<K extends keyof DomainEvents>(event: K, handler: (payload: DomainEvents[K]) => Promise<void>) {

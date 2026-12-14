@@ -2,6 +2,7 @@ import { prisma } from '../../shared/prisma';
 import { NotFoundError, BadRequestError } from '../../shared/errors';
 import { sendTicketReplyEmail } from '../../shared/mailer';
 import crypto from 'crypto';
+import { events } from '../../shared/events';
 
 let isTableInitialized = false;
 
@@ -326,7 +327,7 @@ export const supportService = {
           body: `An administrator has replied to your inquiry regarding ${ticket.issueType || ticket.issue_type}: "${input.reply.trim().slice(0, 100)}..."`,
           actionUrl: ticket.user?.role === 'RECRUITER' ? '/recruiter/help' : '/help',
         },
-      }).catch((e) => {
+      }).then(() => events.emit('NotificationsCreated', { userIds: [targetUserId] })).catch((e) => {
         console.error('Failed to create in-app notification:', e);
       });
     }

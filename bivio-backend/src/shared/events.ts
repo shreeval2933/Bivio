@@ -19,6 +19,8 @@ export interface DomainEvents {
   OfferExtended: { offerId: string; applicationId: string };
   KycSubmitted: { kycSubmissionId: string; recruiterId: string };
   MessageSent: { roomId: string; message: unknown };
+  /** In-app notifications were stored for these users (pushed live over the socket). */
+  NotificationsCreated: { userIds: string[] };
 
   // Emitted so the notification listeners (modules/messaging/notification.listeners.ts)
   // can tell the other party that something happened.

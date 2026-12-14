@@ -4,7 +4,8 @@ import type { CreateJobInput, SetHiringStagesInput, SetWeightageInput } from './
 
 const JOB_INCLUDE = {
   company: true,
-  recruiter: { include: { user: true } },
+  // Job listings are public: show who posted, never how to reach them privately.
+  recruiter: { include: { user: { select: { id: true, fullName: true, profileImage: true } } } },
   skills: { include: { skill: true } },
   hiringStages: { orderBy: { sequence: 'asc' as const } },
   weightage: true,
