@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,9 +34,15 @@ class Settings(BaseSettings):
     semantic_ceil: float = 0.85
 
     # ── LLM (re-rank + explanations). "none" keeps the deterministic engine only.
-    llm_provider: Literal["anthropic", "none"] = "none"
-    llm_model: str = "claude-opus-5-5"
-    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
+    # anthropic:            Claude via the Anthropic SDK (`ant auth login` or ANTHROPIC_API_KEY)
+    # gemini / groq / xai:  OpenAI-compatible APIs with a free tier; set LLM_API_KEY
+    # openai_compatible:    any other OpenAI-style endpoint; set LLM_BASE_URL + LLM_MODEL
+    llm_provider: Literal["anthropic", "gemini", "groq", "xai", "openai_compatible", "none"] = "none"
+    llm_model: str | None = None         # empty = the provider's default (see resolved_llm_model)
+    llm_api_key: SecretStr | None = None # gemini / groq / xai / openai_compatible
+    llm_base_url: str | None = None      # override the preset URL
+    llm_json_mode: Literal["json_schema", "json_object"] | None = None
+    llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"   # Anthropic only
     llm_max_tokens: int = 4096
     llm_timeout_seconds: float = 45.0
     llm_server_fallbacks: bool = True    # Anthropic server-side refusal fallback
@@ -51,6 +58,17 @@ class Settings(BaseSettings):
     # ── Cache (optional). Upstash works: rediss://default:<token>@<host>:6379
     redis_url: str | None = None
     cache_ttl_seconds: int = 7 * 24 * 3600
+
+
+    @property
+    def resolved_llm_model(self) -> str:
+        if self.llm_model:
+            return self.llm_model
+        if self.llm_provider == "anthropic":
+            return "claude-opus-5-5"
+        from app.ai.providers import OPENAI_COMPATIBLE_PRESETS
+
+        return OPENAI_COMPATIBLE_PRESETS.get(self.llm_provider, {}).get("model", "")
 
 
 @lru_cache

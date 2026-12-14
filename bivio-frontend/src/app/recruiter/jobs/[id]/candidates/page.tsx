@@ -293,6 +293,13 @@ export default function AIShortlistPage() {
   const paginatedCandidates = filteredCandidates.slice((page - 1) * itemsPerPage, page * itemsPerPage);
   const totalPages = Math.ceil(filteredCandidates.length / itemsPerPage);
 
+  // Candidates the AI ranked for this job but the score threshold is hiding,
+  // so the recruiter knows the list is filtered instead of thinking it's all.
+  const hiddenByThreshold = candidates.filter(c => {
+    if (job?.jobType === 'FREELANCE' ? !c.openToFreelance : !c.openToFullTime) return false;
+    return getCandidateScore(c).total < scoreThreshold;
+  }).length;
+
   if (isJobLoading || isShortlistLoading) {
     return (
       <Container sx={{ py: 15 }}>
@@ -347,7 +354,7 @@ export default function AIShortlistPage() {
                 <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
                   MIN MATCH SCORE ({scoreThreshold}%)
                 </Typography>
-                <Slider value={scoreThreshold} onChange={(_, val) => { setScoreThreshold(val as number); setPage(1); }} min={40} max={100} valueLabelDisplay="auto" />
+                <Slider value={scoreThreshold} onChange={(_, val) => { setScoreThreshold(val as number); setPage(1); }} min={0} max={100} valueLabelDisplay="auto" />
               </Box>
 
               {/* Application Status */}
@@ -420,6 +427,19 @@ export default function AIShortlistPage() {
 
         {/* Right Column: Candidates Lists */}
         <Grid item xs={12} md={8.2}>
+          {hiddenByThreshold > 0 && (
+            <Alert
+              severity="info"
+              sx={{ mb: 2, borderRadius: 3, fontWeight: 600 }}
+              action={
+                <Button color="inherit" size="small" sx={{ fontWeight: 800 }} onClick={() => { setScoreThreshold(0); setPage(1); }}>
+                  Show all
+                </Button>
+              }
+            >
+              {hiddenByThreshold} more candidate{hiddenByThreshold === 1 ? '' : 's'} scored below your {scoreThreshold}% minimum match score.
+            </Alert>
+          )}
           {filteredCandidates.length === 0 ? (
             <Card sx={{ textAlign: 'center', py: 8, border: '1px solid #e2e8f0', boxShadow: 'none', borderRadius: 4 }}>
               <Typography variant="h6" sx={{ fontWeight: 800, mb: 1 }}>No matching candidates found</Typography>

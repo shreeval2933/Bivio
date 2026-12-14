@@ -20,7 +20,13 @@ from typing import Any, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from app.ai.cache import get_cache
-from app.ai.providers import AnthropicProvider, Provider, ProviderError
+from app.ai.providers import (
+    OPENAI_COMPATIBLE_PRESETS,
+    AnthropicProvider,
+    OpenAICompatibleProvider,
+    Provider,
+    ProviderError,
+)
 from app.ai.redaction import redact
 from app.config import get_settings
 
@@ -167,12 +173,31 @@ def _log_usage_to_db(row: dict) -> None:
 _gateway: AIGateway | None = None
 
 
+def build_provider(s) -> Provider | None:
+    """Pick the LLM provider from settings. A misconfiguration disables the
+    LLM path (rules-only scoring keeps working) instead of crashing the service."""
+    if s.llm_provider == "none":
+        return None
+    if s.llm_provider == "anthropic":
+        return AnthropicProvider(s.llm_timeout_seconds, s.llm_server_fallbacks)
+
+    preset = OPENAI_COMPATIBLE_PRESETS.get(s.llm_provider, {})
+    base_url = s.llm_base_url or preset.get("base_url")
+    api_key = s.llm_api_key.get_secret_value() if s.llm_api_key else None
+    if not base_url or not api_key or not s.resolved_llm_model:
+        log.error("LLM_PROVIDER=%s needs LLM_API_KEY%s; LLM path disabled", s.llm_provider,
+                  "" if preset else ", LLM_BASE_URL and LLM_MODEL")
+        return None
+    return OpenAICompatibleProvider(
+        name=s.llm_provider, base_url=base_url, api_key=api_key,
+        json_mode=s.llm_json_mode or preset.get("json_mode", "json_object"),
+        timeout_seconds=s.llm_timeout_seconds,
+    )
+
+
 def get_gateway() -> AIGateway:
     global _gateway
     if _gateway is None:
         s = get_settings()
-        provider: Provider | None = None
-        if s.llm_provider == "anthropic":
-            provider = AnthropicProvider(s.llm_timeout_seconds, s.llm_server_fallbacks)
-        _gateway = AIGateway(provider, s.llm_model)
+        _gateway = AIGateway(build_provider(s), s.resolved_llm_model)
     return _gateway

@@ -38,9 +38,19 @@ python -m app.cli rollback hybrid-v1    # make an older model_version current ag
 
 Internal endpoints need the `X-Internal-Key` header: `POST /internal/match/jobs/{id}`, `POST /internal/match/candidates/{id}`, `GET /internal/match/jobs/{id}/preview`. `GET /health` is open.
 
-### Turning on the LLM re-ranker (optional, costs money)
+### Turning on the LLM re-ranker (optional; free with Gemini or Groq)
 
-Set `LLM_PROVIDER=anthropic` and sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`). Only the top `RERANK_TOP_N` candidates per job are sent. Results are cached, and every call is logged with tokens and estimated cost in `ai_usage`. Admins can switch the feature off with no deploy by adding the platform setting `AI_MATCH_EXPLAIN_ENABLED = false`. With `LLM_PROVIDER=none`, every candidate still gets a rule-based explanation.
+Pick a provider in `.env`:
+
+| `LLM_PROVIDER` | Key | Default model |
+|---|---|---|
+| `gemini` | `LLM_API_KEY` from Google AI Studio (free tier) | `gemini-2.5-flash` |
+| `groq` | `LLM_API_KEY` from console.groq.com (free tier) | `llama-3.3-70b-versatile` |
+| `xai` | `LLM_API_KEY` from console.x.ai | `grok-3-mini` |
+| `anthropic` | `ant auth login` or `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
+| `openai_compatible` | `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` | — |
+
+Gemini, Groq and xAI go through one OpenAI-compatible adapter (`app/ai/providers.py`); set `LLM_MODEL` to override the default. Free tiers allow few requests per minute, so keep `LLM_MAX_CONCURRENCY` at 1–2 and `RERANK_TOP_N` around 10. Personal details are redacted before any call, but free tiers may use prompts to improve the provider's models. Only the top `RERANK_TOP_N` candidates per job are sent. Results are cached, and every call is logged with tokens and estimated cost in `ai_usage`. Admins can switch the feature off with no deploy by adding the platform setting `AI_MATCH_EXPLAIN_ENABLED = false`. With `LLM_PROVIDER=none`, every candidate still gets a rule-based explanation.
 
 ## Scoring
 
